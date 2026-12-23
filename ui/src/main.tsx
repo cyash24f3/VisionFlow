@@ -59,6 +59,8 @@ function App() {
         .then(() => setHealth("System online"))
         .catch(() => setHealth("Offline"));
     check();
+    // An idle tab should allow the public host to sleep.
+    if (server) return;
     const id = setInterval(check, 10000);
     return () => clearInterval(id);
   }, []);
@@ -97,7 +99,9 @@ function App() {
         setRun(data);
         if (data.status !== "processing") break;
         setPending("Analyzing video");
-        await new Promise((resolve) => setTimeout(resolve, 450));
+        await new Promise((resolve) =>
+          setTimeout(resolve, server ? 1000 : 450),
+        );
       } while (true);
       setConfig(data.settings);
       if (data.error) setError(data.name + " · " + data.error);
@@ -231,10 +235,12 @@ function App() {
                 ? "Review the original clip and mark each crossing before comparing predictions."
                 : history
                   ? server
-                    ? "Only your own sample runs appear here. They expire after 30 minutes."
+                    ? "Your runs expire after 30 minutes. On temporary storage, sleep, restart or redeployment can clear them sooner."
                     : "The eight most recent runs are stored locally."
                   : metrics
-                    ? "Review the annotated video and inspect each crossing."
+                    ? server
+                      ? "Choose a crossing or download the results before the server sleeps."
+                      : "Review the annotated video and inspect each crossing."
                     : server
                       ? "Move the line and run YOLOv8n on the server using the 10-second sample."
                       : "Count people and vehicles as they cross a vertical line."}
@@ -446,7 +452,7 @@ function App() {
                 <span>
                   <Clock3 size={15} />
                   {server
-                    ? "Private sample runs · Expire after 30 minutes"
+                    ? "Private runs · Up to 30 minutes · May reset on sleep"
                     : "Up to 30 seconds · 50 MiB · 1080p"}
                 </span>
                 <span>

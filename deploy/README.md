@@ -41,6 +41,8 @@ GET / opens the UI and issues an opaque Secure, HttpOnly, SameSite Strict cookie
 
 One worker accepts one job at a time with no waiting queue. Concurrent requests receive 409. A five-minute processing deadline is checked on progress callbacks, and FFmpeg has a separate 120-second timeout. A hung native call may still require a container restart. The player can fall back to JPEG frames when MP4 encoding or playback fails. Request logs contain generated IDs, route names, status and timing. Job logs correlate the submission request ID and run ID.
 
+The server UI checks health on page load and polls run status only during analysis. It sends no periodic keepalive requests while idle. On [Render Free](https://render.com/docs/free), the service sleeps after 15 minutes without inbound traffic. Local database records and generated files disappear on sleep, restart or redeployment. This is a temporary demonstration with no durable storage on that tier.
+
 Results expire 30 minutes after submission. Cleanup runs on startup and every minute while running. Each session can hold eight runs, with 64 overall. A full history returns 429. Losing the session cookie also loses access. Startup marks interrupted work as failed. A persistent volume survives container replacement. Without a persistent mount, replacing or removing the container loses its writable layer. A read-only deployment without the writable mount cannot start.
 
 ## Recovery

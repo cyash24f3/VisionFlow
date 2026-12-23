@@ -124,6 +124,7 @@ try {
     await p.locator("video").getAttribute("src"),
     "/api/runs/" + a.id + "/video",
   );
+  assert.equal(requests.filter((u) => u === base + "health").length, 1);
   assert.deepEqual(errors, []);
   assert(
     requests.every(
