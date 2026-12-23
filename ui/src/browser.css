@@ -90,3 +90,23 @@
     flex-wrap: wrap;
   }
 }
+.stage .instantFrame {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  object-fit: contain;
+  background: #101625;
+  pointer-events: none;
+}
+.eventFrame {
+  width: 60px;
+  aspect-ratio: 16/9;
+  border-radius: 5px;
+}
+@media (max-width: 380px) {
+  .eventFrame {
+    width: 43px;
+  }
+}

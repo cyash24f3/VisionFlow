@@ -50,6 +50,14 @@ async function verify(mobile) {
     await page.getByText("960 × 540").waitFor();
     await shot("home");
   }
+  let resumeVideo;
+  const gate = new Promise((resolve) => {
+    resumeVideo = resolve;
+  });
+  await page.route("**/annotated.mp4", async (route) => {
+    await gate;
+    await route.continue();
+  });
   const t = performance.now();
   await open.click();
   await page
@@ -68,6 +76,13 @@ async function verify(mobile) {
   assert.equal(source, "./annotated.mp4");
   // An event selected before the media arrives must still seek when ready.
   await page.locator(".events button").first().click();
+  await page.waitForFunction(
+    () => document.querySelector(".instantFrame")?.naturalWidth === 480,
+  );
+  const still = await page.locator(".instantFrame").getAttribute("src");
+  assert(still.startsWith("data:image/webp"));
+  console.log("Selected frame visible before video (ms)", performance.now() - t);
+  resumeVideo();
   const event = async (i) => {
     assert.deepEqual(
       JSON.parse(await page.locator(".snippet pre").innerText()),
@@ -79,6 +94,7 @@ async function verify(mobile) {
         !v.seeking && v.readyState >= 2 && Math.abs(v.currentTime - t) < 0.065
       );
     }, fixture[i].time_s);
+    await page.locator(".instantFrame").waitFor({ state: "hidden" });
   };
   await event(0);
   console.log(

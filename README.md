@@ -10,7 +10,7 @@ Count people and vehicles crossing a line in short videos. Pick a crossing to se
 
 ### View Sample Results
 
-Open the **precomputed** results to inspect two recorded crossings without loading the model or running inference. The event list, counts and metrics ship with the interface. The annotated video streams separately. Click either event to seek, play the clip or download the MP4 and both JSON files.
+Open the **precomputed** results to inspect two recorded crossings without loading the model or running inference. The event list, counts, metrics and two small crossing frames ship with the interface. You can inspect a selected crossing while the video buffers. The annotated video streams separately. Click either event to seek, play the clip or download the MP4 and both JSON files.
 
 The [events](ui/src/sample/events.json) and [metrics](ui/src/sample/metrics.json) came from a real local PyTorch YOLOv8n run on the [Ljubljana sample](samples/ljubljana.mp4), with a 416 px long side, 50% line, ±6 px band and 30% confidence. The [annotated clip](samples/annotated.mp4) was re-encoded for streaming at the original resolution and frame rate. The metrics describe the original native run. [Regression tests](tests/test_sample.py) check the source hash, media and agreement with a new model run. There are no independent labels.
 

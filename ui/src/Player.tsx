@@ -17,6 +17,7 @@ type Props = {
   run?: Run;
   band?: number;
   precomputed?: boolean;
+  clearStill?: () => void;
   loadingText?: string;
   poster?: string;
   overlay?: React.ReactNode;
@@ -34,6 +35,7 @@ export function Player({
   run,
   band,
   precomputed,
+  clearStill,
   loadingText,
   poster,
   overlay,
@@ -124,11 +126,15 @@ export function Player({
                 onWaiting={() => setBuffering(true)}
                 onCanPlay={() => setBuffering(false)}
                 onSeeked={(e) => {
+                  if (!e.currentTarget.seeking) clearStill?.();
                   setTime(e.currentTarget.currentTime);
                   setBuffering(false);
                 }}
                 onTimeUpdate={(e) => setTime(e.currentTarget.currentTime)}
-                onPlay={() => setPlaying(true)}
+                onPlay={() => {
+                  clearStill?.();
+                  setPlaying(true);
+                }}
                 onPause={() => setPlaying(false)}
                 onError={() => setFailed(true)}
               />
@@ -207,6 +213,7 @@ export function Player({
                   } as React.CSSProperties
                 }
                 onChange={(e) => {
+                  clearStill?.();
                   if (video.current)
                     video.current.currentTime = +e.target.value;
                   setTime(+e.target.value);
@@ -247,19 +254,22 @@ export function Player({
         <ScanLine size={16} />
         {loadingText
           ? loadingText
-          : precomputed && buffering && !failed
-            ? "Loading annotated footage · You can select events now."
-            : fallback
-              ? "MP4 unavailable. Inspect the annotated frames."
-              : failed
-                ? "Try another MP4, MOV or WebM video."
-                : precomputed
-                  ? "Precomputed footage · Choose an event to jump to its crossing."
-                  : metrics || overlay
-                    ? "Annotated video · Select an event to inspect its frame."
-                    : band !== undefined
-                      ? "Mark when the object’s bottom centre first clears the shaded band on the opposite side."
-                      : "Drag the line on the video or use the position slider."}
+          : precomputed && overlay
+            ? "Precomputed crossing frame · " +
+              (failed ? "Playback unavailable." : "Waiting for video playback…")
+            : precomputed && buffering && !failed
+              ? "Loading annotated footage · You can select events now."
+              : fallback
+                ? "MP4 unavailable. Inspect the annotated frames."
+                : failed
+                  ? "Try another MP4, MOV or WebM video."
+                  : precomputed
+                    ? "Precomputed footage · Choose an event to jump to its crossing."
+                    : metrics || overlay
+                      ? "Annotated video · Select an event to inspect its frame."
+                      : band !== undefined
+                        ? "Mark when the object’s bottom centre first clears the shaded band on the opposite side."
+                        : "Drag the line on the video or use the position slider."}
       </div>
     </section>
   );

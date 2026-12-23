@@ -162,6 +162,7 @@ export function Results({
   seek,
   downloadUrl,
   precomputed,
+  snapshots,
 }: {
   run: {
     metrics?: Pick<
@@ -179,6 +180,7 @@ export function Results({
   seek: (e: Crossing) => void;
   downloadUrl?: string;
   precomputed?: boolean;
+  snapshots?: Record<number, string>;
 }) {
   const m = run.metrics!;
   const [selected, setSelected] = useState(-1);
@@ -223,9 +225,13 @@ export function Results({
                 seek(e);
               }}
             >
-              <span className="object">
-                <Icon size={20} />
-              </span>
+              {snapshots?.[e.frame] ? (
+                <img className="eventFrame" src={snapshots[e.frame]} alt="" />
+              ) : (
+                <span className="object">
+                  <Icon size={20} />
+                </span>
+              )}
               <span>
                 <strong>
                   {e.class} #{e.track_id}

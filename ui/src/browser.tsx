@@ -20,12 +20,15 @@ import { Player } from "./Player";
 import { Results, Settings } from "./Panels";
 import { defaults, type Config, type Crossing } from "./types";
 
+import firstFrame from "./sample/22.webp?inline";
+import secondFrame from "./sample/107.webp?inline";
 import savedEvents from "./sample/events.json";
 import savedMetrics from "./sample/metrics.json";
 import { prepare, releaseEngine, type Stage, type Report } from "./engine";
 const sample = "./ljubljana.mp4";
 const repo = "https://github.com/cyash24f3/VisionFlow";
 const fps = 15;
+const snapshots: Record<number, string> = { 22: firstFrame, 107: secondFrame };
 type Box = {
   box: number[];
   label: string;
@@ -319,6 +322,7 @@ function BrowserApp() {
     detail: "Opening the selected clip",
   });
   const [job, setJob] = useState<AbortController>();
+  const [still, setStill] = useState<Crossing>();
   const pendingSeek = useRef<number | undefined>(undefined);
   const [retry, setRetry] = useState(0);
   const [clipProgress, setClipProgress] = useState<Stage>();
@@ -396,6 +400,7 @@ function BrowserApp() {
   function reset(f?: File, preview = false) {
     video.current?.pause();
     pendingSeek.current = undefined;
+    setStill(undefined);
     if (f !== file || saved !== preview) setSrc("");
     setSaved(preview);
     setFile(f);
@@ -409,6 +414,7 @@ function BrowserApp() {
     const v = video.current!;
     v.pause();
     const time = (e.frame + 0.25) / fps;
+    if (saved) setStill(e);
     if (v.readyState < 1) pendingSeek.current = time;
     else v.currentTime = Math.min(time, v.duration - 0.001);
     if (innerWidth <= 840)
@@ -589,6 +595,7 @@ function BrowserApp() {
               file ? undefined : saved ? "./annotated.jpg" : "./ljubljana.jpg"
             }
             precomputed={saved}
+            clearStill={() => setStill(undefined)}
             loadingText={
               !saved && !file && !src && !error
                 ? (clipProgress?.detail ?? "Loading sample video…")
@@ -608,7 +615,21 @@ function BrowserApp() {
             setFrame={() => {}}
             line={config.line}
             move={(line) => !job && setConfig({ ...config, line })}
-            overlay={result && <Overlay video={video} result={result} />}
+            overlay={
+              saved && still ? (
+                <img
+                  className="instantFrame"
+                  src={snapshots[still.frame]}
+                  alt={
+                    "Precomputed crossing at " +
+                    still.time_s.toFixed(2) +
+                    " seconds"
+                  }
+                />
+              ) : (
+                result && <Overlay video={video} result={result} />
+              )
+            }
           />
           {job ? (
             <Loading
@@ -623,6 +644,7 @@ function BrowserApp() {
               downloadUrl={json(events)}
               seek={seek}
               precomputed={saved}
+              snapshots={saved ? snapshots : undefined}
             />
           ) : (
             <Settings
