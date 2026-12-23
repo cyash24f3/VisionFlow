@@ -32,9 +32,12 @@ import {
 import { Annotation } from "./Annotation";
 import { Player } from "./Player";
 
+const server = import.meta.env.MODE === "server";
 const sample = "ljubljana.mp4";
 function App() {
-  const [annotating, setAnnotating] = useState(location.hash === "#annotate");
+  const [annotating, setAnnotating] = useState(
+    !server && location.hash === "#annotate",
+  );
   const [config, setConfig] = useState(defaults),
     [file, setFile] = useState<File>(),
     [preview, setPreview] = useState("/sample.mp4");
@@ -110,7 +113,19 @@ function App() {
     setError("");
     setRun(undefined);
     try {
-      await inspect(await createRun(file, config));
+      const id = server
+        ? (
+            await api("/api/runs", {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                "X-VisionFlow": "sample",
+              },
+              body: JSON.stringify(config),
+            })
+          ).id
+        : await createRun(file, config);
+      await inspect(id);
     } catch (e) {
       fail(e);
     }
@@ -158,20 +173,25 @@ function App() {
               <ScanLine size={17} />
               Analysis
             </button>
-            <button
-              className={annotating ? "active" : ""}
-              disabled={busy}
-              onClick={() => {
-                video.current?.pause();
-                setHistory(undefined);
-                setError("");
-                setAnnotating(true);
-                window.history.replaceState(null, "", "#annotate");
-              }}
-            >
-              <Tags size={17} />
-              Annotate
-            </button>
+            {!server && (
+              <>
+                {" "}
+                <button
+                  className={annotating ? "active" : ""}
+                  disabled={busy}
+                  onClick={() => {
+                    video.current?.pause();
+                    setHistory(undefined);
+                    setError("");
+                    setAnnotating(true);
+                    window.history.replaceState(null, "", "#annotate");
+                  }}
+                >
+                  <Tags size={17} />
+                  Annotate
+                </button>{" "}
+              </>
+            )}
             <button
               disabled={busy}
               className={history ? "active" : ""}
@@ -185,9 +205,15 @@ function App() {
             <i className={health === "System online" ? "on" : ""} />
             {health}
           </div>
-          <a href="/docs" target="_blank" rel="noreferrer" className="doc">
-            API docs <ArrowUpRight size={15} />
-          </a>
+          {server ? (
+            <a className="doc" href="https://github.com/cyash24f3/VisionFlow">
+              Source <ArrowUpRight size={15} />
+            </a>
+          ) : (
+            <a href="/docs" target="_blank" rel="noreferrer" className="doc">
+              API docs <ArrowUpRight size={15} />
+            </a>
+          )}
         </div>
       </header>
       <main className="shell">
@@ -204,10 +230,14 @@ function App() {
               {annotating
                 ? "Review the original clip and mark each crossing before comparing predictions."
                 : history
-                  ? "The eight most recent runs are stored locally."
+                  ? server
+                    ? "Only your own sample runs appear here. They expire after 30 minutes."
+                    : "The eight most recent runs are stored locally."
                   : metrics
                     ? "Review the annotated video and inspect each crossing."
-                    : "Count people and vehicles as they cross a vertical line."}
+                    : server
+                      ? "Move the line and run YOLOv8n on the server using the 10-second sample."
+                      : "Count people and vehicles as they cross a vertical line."}
             </p>
           </div>
           <div className="actions">
@@ -223,30 +253,37 @@ function App() {
                 Adjust
               </button>
             )}
-            <input
-              ref={input}
-              type="file"
-              aria-label="Upload a clip"
-              accept="video/*"
-              hidden
-              onChange={(e) => {
-                const f = e.target.files?.[0];
-                if (f) {
-                  reset(f);
-                  if (f.size > 50 * 1024 ** 2)
-                    setError("Video exceeds 50 MiB. Choose a shorter clip.");
-                }
-                e.target.value = "";
-              }}
-            />
-            <button
-              className="secondary"
-              disabled={busy}
-              onClick={() => input.current?.click()}
-            >
-              <Upload size={16} />
-              Upload video
-            </button>
+            {!server && (
+              <>
+                {" "}
+                <input
+                  ref={input}
+                  type="file"
+                  aria-label="Upload a clip"
+                  accept="video/*"
+                  hidden
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f) {
+                      reset(f);
+                      if (f.size > 50 * 1024 ** 2)
+                        setError(
+                          "Video exceeds 50 MiB. Choose a shorter clip.",
+                        );
+                    }
+                    e.target.value = "";
+                  }}
+                />
+                <button
+                  className="secondary"
+                  disabled={busy}
+                  onClick={() => input.current?.click()}
+                >
+                  <Upload size={16} />
+                  Upload video
+                </button>{" "}
+              </>
+            )}
           </div>
         </div>
         {error && (
@@ -255,7 +292,7 @@ function App() {
             {error}
           </div>
         )}
-        {annotating ? (
+        {!server && annotating ? (
           <Annotation
             key={preview}
             src={preview}
@@ -290,23 +327,30 @@ function App() {
                   <span className="tag push">{row.status}</span>
                   <ChevronRight size={16} />
                 </button>
-                <button
-                  aria-label={"Delete " + row.name}
-                  disabled={row.status === "processing"}
-                  onClick={async () => {
-                    if (confirm("Delete this run and its files?")) {
-                      try {
-                        await api("/api/runs/" + row.id, { method: "DELETE" });
-                        if (run?.id === row.id) reset();
-                        list();
-                      } catch (e) {
-                        fail(e);
-                      }
-                    }
-                  }}
-                >
-                  <Trash2 size={16} />
-                </button>
+                {!server && (
+                  <>
+                    {" "}
+                    <button
+                      aria-label={"Delete " + row.name}
+                      disabled={row.status === "processing"}
+                      onClick={async () => {
+                        if (confirm("Delete this run and its files?")) {
+                          try {
+                            await api("/api/runs/" + row.id, {
+                              method: "DELETE",
+                            });
+                            if (run?.id === row.id) reset();
+                            list();
+                          } catch (e) {
+                            fail(e);
+                          }
+                        }
+                      }}
+                    >
+                      <Trash2 size={16} />
+                    </button>{" "}
+                  </>
+                )}
               </div>
             ))}
           </section>
@@ -333,12 +377,21 @@ function App() {
                       </p>
                     </>
                   )}
-                  <p>Running on your local CPU</p>
+                  <p>
+                    {server
+                      ? "Analyzing on the server CPU"
+                      : "Running on your local CPU"}
+                  </p>
                 </section>
               ) : metrics ? (
                 <Results key={run.id} run={run} events={events} seek={seek} />
               ) : (
-                <Settings config={config} change={setConfig} submit={submit} />
+                <Settings
+                  action={server ? "Run server analysis" : undefined}
+                  config={config}
+                  change={setConfig}
+                  submit={submit}
+                />
               )}
             </div>
             {metrics ? (
@@ -381,7 +434,8 @@ function App() {
                   ))}
                 </div>
                 <div className="hint">
-                  {metrics.backend} · CPU · {config.size} px · Line{" "}
+                  {metrics.backend}
+                  {server ? "" : " · CPU"} · {config.size} px · Line{" "}
                   {Math.round(config.line * 100)}% · Confidence{" "}
                   {Math.round(config.confidence * 100)}% · Band ±{config.band}{" "}
                   px · {config.classes.join(", ")}
@@ -391,15 +445,17 @@ function App() {
               <div className="notes">
                 <span>
                   <Clock3 size={15} />
-                  Up to 30 seconds · 50 MiB · 1080p
+                  {server
+                    ? "Private sample runs · Expire after 30 minutes"
+                    : "Up to 30 seconds · 50 MiB · 1080p"}
                 </span>
                 <span>
                   <Activity size={15} />
-                  YOLOv8n · CPU
+                  YOLOv8n · {server ? "Server CPU" : "CPU"}
                 </span>
               </div>
             )}
-            {!file && !metrics && (
+            {!file && (!metrics || server) && (
               <div className="credit">
                 Sample video ·{" "}
                 <a
@@ -409,7 +465,21 @@ function App() {
                 >
                   Sounds of Changes
                 </a>{" "}
-                · CC BY 3.0 · Trimmed and resized
+                ·{" "}
+                <a href="https://creativecommons.org/licenses/by/3.0/">
+                  CC BY 3.0
+                </a>{" "}
+                · Trimmed and resized
+                {server && (
+                  <>
+                    {" "}
+                    ·{" "}
+                    <a href="https://github.com/cyash24f3/VisionFlow">
+                      Source · AGPL-3.0
+                    </a>{" "}
+                    · <a href="/NOTICE.txt">Notices</a>
+                  </>
+                )}
               </div>
             )}
           </>

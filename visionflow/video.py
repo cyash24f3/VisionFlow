@@ -1,6 +1,7 @@
 """Short local videos only. Store an intermediate so MP4 failures are recoverable."""
 
 import math
+import os
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
@@ -68,6 +69,7 @@ def transcode(directory: Path) -> bool:
                 "-an",
                 "-c:v",
                 "libx264",
+                *(["-threads", "1"] if os.getenv("VISIONFLOW_SINGLE_ENCODER") == "1" else []),
                 "-preset",
                 "veryfast",
                 "-crf",

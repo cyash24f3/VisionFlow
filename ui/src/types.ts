@@ -59,7 +59,7 @@ export async function api(path: string, options?: RequestInit) {
         ? detail
         : res.status === 422
           ? "Check the input format and settings."
-          : "Request failed. Check the local server.",
+          : "Request failed. Check the server.",
     );
   }
   if (res.status === 204) return;

@@ -1,0 +1,30 @@
+FROM --platform=$BUILDPLATFORM node:24-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202 AS ui
+WORKDIR /ui
+COPY ui/package*.json ./
+RUN npm ci --no-audit --no-fund
+COPY ui/index.html ui/tsconfig.json ./
+COPY ui/src ./src
+RUN npm run build -- --mode server && ! grep -qE 'localhost|127\.0\.0\.1|:8011|\.onnx|\.wasm' dist/assets/*.js
+
+FROM scratch AS wheelhouse
+COPY deploy/server.txt /
+
+FROM python:3.12-slim-bookworm@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2 AS runtime
+WORKDIR /app
+COPY deploy/server.txt ./
+RUN --mount=type=bind,from=wheelhouse,target=/wheels \
+    if ls /wheels/*.whl >/dev/null 2>&1; then export PIP_NO_INDEX=1 PIP_FIND_LINKS=/wheels; fi && \
+    pip install --no-cache-dir --require-hashes --only-binary=:all: -r server.txt && python -c "import cv2, onnxruntime, imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_version())"
+ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 OPENCV_FFMPEG_THREADS=1 VISIONFLOW_SINGLE_ENCODER=1
+RUN useradd --no-create-home --uid 10001 flow && install -d -o flow -g flow -m 0700 /app/data
+
+FROM runtime
+COPY visionflow ./visionflow
+COPY samples/ljubljana.mp4 samples/
+COPY models/yolov8n.onnx models/
+COPY LICENSE NOTICE.txt ./
+COPY --from=ui /ui/dist ui/dist
+USER 10001:10001
+EXPOSE 8011
+HEALTHCHECK --interval=30s --timeout=4s --start-period=30s --retries=3 CMD python -c "import os,urllib.request; urllib.request.urlopen('http://127.0.0.1:'+os.getenv('PORT','8011')+'/health',timeout=2)"
+CMD ["sh","-c","exec python -m uvicorn visionflow.public:app --host 0.0.0.0 --port \"${PORT:-8011}\" --workers 1 --no-access-log --no-proxy-headers --limit-concurrency 32 --timeout-keep-alive 5 --timeout-graceful-shutdown 20"]

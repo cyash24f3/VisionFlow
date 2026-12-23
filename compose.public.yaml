@@ -1,0 +1,27 @@
+name: visionflow-server
+services:
+  api:
+    image: ${VISIONFLOW_IMAGE:-visionflow-server:local}
+    build:
+      context: .
+      dockerfile: Dockerfile.public
+    ports:
+      - "127.0.0.1:${VISIONFLOW_PORT:-18011}:8011"
+    volumes:
+      - runs:/app/data
+    read_only: true
+    tmpfs:
+      - /tmp:size=32m,noexec,nosuid,nodev
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    cpus: 1
+    mem_limit: 512m
+    memswap_limit: 512m
+    pids_limit: 128
+    restart: unless-stopped
+    logging:
+      options:
+        max-size: 5m
+        max-file: "2"
+volumes:
+  runs:

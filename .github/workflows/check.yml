@@ -30,3 +30,7 @@ jobs:
       - run: npm ci --no-audit --no-fund && npm run lint && npm run build && node pages.mjs
         working-directory: ui
       - run: docker build -t visionflow:check .
+      - name: Build the public FastAPI container
+        run: docker build -f Dockerfile.public -t visionflow:server .
+      - name: Start, analyze two lines and restore the SQLite volume
+        run: python scripts/container_check.py visionflow:server

@@ -6,6 +6,10 @@ Count people and vehicles crossing a line in short videos. Pick a crossing to se
 
 ![VisionFlow showing a precomputed car crossing in Ljubljana](docs/crossing.png)
 
+## Full-stack Docker edition
+
+[Build and test the public FastAPI service](deploy/README.md) with `Dockerfile.public`. The React player submits fresh jobs to a server-side CPU detector with SQLite history, guest isolation and annotated video playback. The live demo link above opens the separate browser edition.
+
 ## Browser edition
 
 ### View Sample Results
