@@ -1,6 +1,12 @@
 # VisionFlow
 
-**[Live demo](https://cyash24f3.github.io/VisionFlow/)** · No account required · Select **View Sample Results** for immediate access to the annotated demo.
+**[Live Docker app](https://cyash24f3-visionflow.onrender.com/)** · No login required
+
+Select **Run server analysis** to process the sample on the server, play the annotated video and download the events and metrics as JSON.
+
+Render Free sleeps after 15 idle minutes. Allow about a minute to wake up. SQLite data resets on sleep, restart or redeployment.
+
+**[Live browser demo](https://cyash24f3.github.io/VisionFlow/)** · No account required · Select **View Sample Results** for immediate access to the annotated demo.
 
 Count people and vehicles crossing a line in short videos. Pick a crossing to see its bounding box, direction, timestamp and track ID. Export events and performance metrics as JSON.
 
@@ -8,7 +14,7 @@ Count people and vehicles crossing a line in short videos. Pick a crossing to se
 
 ## Full-stack Docker edition
 
-[Build and test the public FastAPI service](deploy/README.md) with `Dockerfile.public`. The React player submits fresh jobs to a server-side CPU detector with SQLite history, guest isolation and annotated video playback. The live demo link above opens the separate browser edition.
+[Build and test the public FastAPI service](deploy/README.md) with `Dockerfile.public`. The React player submits fresh jobs to a server-side CPU detector with SQLite history, guest isolation and annotated video playback. The browser demo runs separately on GitHub Pages.
 
 ## Browser edition
 
