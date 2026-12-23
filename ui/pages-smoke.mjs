@@ -26,7 +26,7 @@ async function check(mobile) {
     if (r.url().startsWith("http")) {
       if (!r.ok() || !r.url().startsWith(base))
         errors.push(r.status() + " " + r.url());
-      requests.add(r.url().split("/").pop());
+      requests.add(new URL(r.url()).pathname.split("/").pop());
     }
   });
   const response = await p.goto(base, { timeout: 60000 });
@@ -46,10 +46,10 @@ async function check(mobile) {
     await button("Analyze sample").click();
     await p.waitForFunction(
       () =>
-        document.querySelector("progress")?.value > 0 ||
+        document.querySelector("progress[max='150']")?.value > 0 ||
         document.querySelector("[role=alert]"),
       null,
-      { timeout: 120000 },
+      { timeout: 360000 },
     );
     assert.equal(
       await p.locator("[role=alert]").count(),
@@ -71,7 +71,7 @@ async function check(mobile) {
     return events;
   }
   try {
-    await p.getByText("960 × 540").waitFor();
+    await p.getByText("960 × 540").waitFor({ timeout: 90000 });
     assert(await p.evaluate(() => document.body.scrollWidth <= innerWidth));
     const events = await run();
     assert(events.some((e) => e.direction === "right_to_left"));
@@ -121,13 +121,11 @@ async function check(mobile) {
         events.map((e) => e.time_s),
       );
     }
-    await p
-      .locator("input[type=file]")
-      .setInputFiles({
-        name: "corrupt.mp4",
-        mimeType: "video/mp4",
-        buffer: Buffer.from("invalid"),
-      });
+    await p.locator("input[type=file]").setInputFiles({
+      name: "corrupt.mp4",
+      mimeType: "video/mp4",
+      buffer: Buffer.from("invalid"),
+    });
     await button("Analyze video").click();
     await p
       .getByRole("alert")

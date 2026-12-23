@@ -9,10 +9,10 @@ self.onmessage = async ({ data }) => {
     if (data.config) {
       config = data.config;
       geometry = data.geometry;
-      session = await ort.InferenceSession.create(
-        new URL("./yolov8n.onnx", import.meta.url).href,
-        { executionProviders: ["wasm"] },
-      );
+      ort.env.wasm.wasmBinary = data.wasm;
+      session = await ort.InferenceSession.create(data.model, {
+        executionProviders: ["wasm"],
+      });
       postMessage({ ready: true });
       return;
     }

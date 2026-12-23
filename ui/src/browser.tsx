@@ -65,11 +65,67 @@ function next(
     target.addEventListener("error", fail);
   });
 }
+// Read both assets in parallel and renew the timeout as bytes arrive.
+// The expected sizes are the decoded lengths of the locked release files.
+async function loadEngine(
+  parent: AbortSignal,
+  report: (percent: number) => void,
+) {
+  const controller = new AbortController();
+  const stop = () => controller.abort();
+  parent.addEventListener("abort", stop, { once: true });
+  const sizes = [12677641, 12361745],
+    loaded = [0, 0];
+  async function read(path: string, index: number) {
+    let timer = window.setTimeout(stop, 60000);
+    try {
+      const res = await fetch(path, { signal: controller.signal });
+      if (!res.ok || !res.body) throw Error();
+      const reader = res.body.getReader();
+      const result = new Uint8Array(sizes[index]);
+      let previous = -1;
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        window.clearTimeout(timer);
+        timer = window.setTimeout(stop, 60000);
+        result.set(value, loaded[index]);
+        loaded[index] += value.length;
+        const percent = Math.floor(
+          (100 * (loaded[0] + loaded[1])) / (sizes[0] + sizes[1]),
+        );
+        if (percent !== previous) {
+          report(percent);
+          previous = percent;
+        }
+      }
+      if (loaded[index] !== result.length) throw Error();
+      return result;
+    } finally {
+      window.clearTimeout(timer);
+    }
+  }
+  try {
+    const [model, wasm] = await Promise.all([
+      read("./yolov8n.onnx", 0),
+      read("./ort-wasm-simd-threaded.wasm", 1),
+    ]);
+    return { model, wasm };
+  } catch {
+    stop();
+    throw Error(
+      "Model download interrupted. Check your connection and try again.",
+    );
+  } finally {
+    parent.removeEventListener("abort", stop);
+  }
+}
 async function analyze(
   src: string,
   config: Config,
   signal: AbortSignal,
   progress: (done: number, total: number) => void,
+  download: (percent: number) => void,
 ) {
   const v = document.createElement("video");
   v.muted = true;
@@ -110,7 +166,9 @@ async function analyze(
     const frames: Box[][] = [],
       events: Crossing[] = [];
     const start = performance.now();
-    worker = new Worker("./infer.mjs", { type: "module" });
+    const { model, wasm } = await loadEngine(signal, download);
+    signal.throwIfAborted();
+    worker = new Worker("./infer.mjs?v=2", { type: "module" });
     async function exchange(data: object, transfer: Transferable[] = []) {
       const response = next(worker!, "message", signal, 90000);
       worker!.postMessage(data, transfer);
@@ -118,10 +176,15 @@ async function analyze(
       if (msg.error) throw Error(msg.error);
       return msg;
     }
-    await exchange({
-      config,
-      geometry: { width, height, w, h, left, top, scale },
-    });
+    await exchange(
+      {
+        model,
+        wasm,
+        config,
+        geometry: { width, height, w, h, left, top, scale },
+      },
+      [model.buffer, wasm.buffer],
+    );
     const loaded = performance.now();
     // Seek in parallel with inference, with only one frame in flight.
     async function seekFrame(frame: number) {
@@ -250,6 +313,7 @@ function BrowserApp() {
     [src, setSrc] = useState("");
   const [result, setResult] = useState<Output>(),
     [error, setError] = useState("");
+  const [download, setDownload] = useState(0);
   const [job, setJob] = useState<AbortController>(),
     [progress, setProgress] = useState([0, 0]);
   useEffect(() => {
@@ -292,11 +356,16 @@ function BrowserApp() {
     const controller = new AbortController();
     setError("");
     setJob(controller);
+    setDownload(0);
     setProgress([0, 0]);
     video.current?.pause();
     try {
-      const output = await analyze(src, config, controller.signal, (a, b) =>
-        setProgress([a, b]),
+      const output = await analyze(
+        src,
+        config,
+        controller.signal,
+        (a, b) => setProgress([a, b]),
+        setDownload,
       );
       if (!controller.signal.aborted) {
         setResult(output);
@@ -413,7 +482,13 @@ function BrowserApp() {
           ) : job ? (
             <section role="status" className="card progress">
               <LoaderCircle size={32} />
-              <h2>{total ? "Analyzing video" : "Loading video and model"}</h2>
+              <h2>
+                {total
+                  ? "Analyzing video"
+                  : download === 100
+                    ? "Starting detector"
+                    : "Loading video and model"}
+              </h2>
               {total > 0 ? (
                 <>
                   <progress value={done} max={total} />
@@ -422,7 +497,14 @@ function BrowserApp() {
                   </p>
                 </>
               ) : (
-                <p>First download · about 24 MiB</p>
+                <>
+                  <progress
+                    aria-label="Loading model"
+                    value={download}
+                    max={100}
+                  />
+                  <p>{download}% · 24 MiB before compression</p>
+                </>
               )}
               <button className="link" onClick={() => job.abort()}>
                 Cancel
