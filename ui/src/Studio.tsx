@@ -624,8 +624,16 @@ export function Studio(props: Workspace) {
           )}
         </nav>
         <div className="grow" />
-        <span className="connection">
-          <i className={health === "Offline" ? "off" : ""} />
+        <span className="connection" role="status">
+          <i
+            className={
+              health === "Offline"
+                ? "off"
+                : health === "Checking"
+                  ? "checking"
+                  : ""
+            }
+          />
           {health}
         </span>
         <button
