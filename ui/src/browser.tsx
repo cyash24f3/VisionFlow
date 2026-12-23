@@ -1,46 +1,11 @@
-import { useEffect, useRef, useState, type RefObject } from "react";
-import { flushSync } from "react-dom";
+import { useRef, useState, useEffect } from "react";
 import { createRoot } from "react-dom/client";
-import {
-  Scan,
-  Play,
-  ChartNoAxesColumn,
-  ArrowUpRight,
-  LoaderCircle,
-  RotateCcw,
-  Activity,
-  Film,
-  Download,
-  AlertCircle,
-} from "lucide-react";
-import "@fontsource-variable/inter/index.css";
-import "./style.css";
-import "./browser.css";
-import { Player } from "./Player";
-import { Results, Settings } from "./Panels";
+import { Studio } from "./Studio";
 import { defaults, type Config, type Crossing } from "./types";
-
-import firstFrame from "./sample/22.webp?inline";
-import secondFrame from "./sample/107.webp?inline";
-import savedEvents from "./sample/events.json";
-import savedMetrics from "./sample/metrics.json";
+import { sampleReview, type Box, type Review } from "./analysis";
 import { prepare, releaseEngine, type Stage, type Report } from "./engine";
-const sample = "./ljubljana.mp4";
-const repo = "https://github.com/cyash24f3/VisionFlow";
 const fps = 15;
-const snapshots: Record<number, string> = { 22: firstFrame, 107: secondFrame };
-type Box = {
-  box: number[];
-  label: string;
-  id: number;
-  score: number;
-  direction: string | null;
-};
-type Output = Awaited<ReturnType<typeof analyze>>;
-const json = (obj: unknown) =>
-  "data:application/json;charset=utf-8," +
-  encodeURIComponent(JSON.stringify(obj, null, 2));
-
+const sample = "./ljubljana.mp4";
 function next(
   target: EventTarget,
   event: string,
@@ -219,122 +184,25 @@ async function analyze(
     v.load();
   }
 }
-function Overlay({
-  video,
-  result,
-}: {
-  video: RefObject<HTMLVideoElement | null>;
-  result: Output;
-}) {
-  const ref = useRef<HTMLCanvasElement>(null);
-  const {
-    source: { width, height },
-    settings,
-  } = result.metrics;
-  useEffect(() => {
-    const ctx = ref.current!.getContext("2d")!,
-      v = video.current!;
-    let id = 0,
-      last = -1;
-    function draw() {
-      if (!v.paused) id = requestAnimationFrame(draw);
-      const frame = Math.min(
-        result.frames.length - 1,
-        Math.floor(v.currentTime * fps),
-      );
-      if (frame === last) return;
-      last = frame;
-      ctx.clearRect(0, 0, width, height);
-      ctx.fillStyle = "#37f3bf";
-      ctx.fillRect(Math.round(width * settings.line) - 1, 0, 3, height);
-      const s = Math.max(1, width / 960);
-      ctx.font = "bold " + 14 * s + "px sans-serif";
-      for (const b of result.frames[frame]) {
-        const [x, y, r, d] = b.box;
-        const color = b.direction ? "#ffd338" : "#62ecff";
-        ctx.strokeStyle = color;
-        ctx.lineWidth = s * (b.direction ? 5 : 2);
-        ctx.strokeRect(x, y, r - x, d - y);
-        const title = b.label + " #" + b.id,
-          base = Math.max(y, 19 * s);
-        ctx.fillStyle = color;
-        ctx.fillRect(
-          x,
-          base - 19 * s,
-          ctx.measureText(title).width + 8 * s,
-          19 * s,
-        );
-        ctx.fillStyle = "#0e1c30";
-        ctx.fillText(title, x + 4 * s, base - 4 * s);
-      }
-    }
-    const refresh = () => {
-      cancelAnimationFrame(id);
-      draw();
-    };
-    const triggers = ["play", "seeked", "pause"];
-    triggers.forEach((name) => v.addEventListener(name, refresh));
-    refresh();
-    return () => {
-      cancelAnimationFrame(id);
-      triggers.forEach((name) => v.removeEventListener(name, refresh));
-    };
-  }, [video, result, width, height, settings]);
-  return <canvas ref={ref} width={width} height={height} />;
-}
-function Loading({ stage, cancel }: { stage: Stage; cancel: () => void }) {
-  const { title, detail, done, total, eta } = stage;
-  const seconds = eta === undefined ? undefined : Math.max(1, Math.ceil(eta));
-  return (
-    <section className="card progress" role="status">
-      <LoaderCircle size={30} />
-      <h2>{title}</h2>
-      <progress aria-label={title} value={done} max={total || 1} />
-      <strong>{detail}</strong>
-      <p>
-        {seconds
-          ? "About " +
-            (seconds < 60
-              ? seconds + " s"
-              : Math.floor(seconds / 60) + " min " + (seconds % 60) + " s") +
-            " left in this stage"
-          : title === "Analyzing frames"
-            ? "Estimating remaining time…"
-            : "Live analysis · on this device"}
-      </p>
-      <button className="link" onClick={cancel}>
-        Cancel
-      </button>
-    </section>
-  );
-}
+
 function BrowserApp() {
   const video = useRef<HTMLVideoElement>(null),
     input = useRef<HTMLInputElement>(null);
-  const [config, setConfig] = useState(defaults),
-    [file, setFile] = useState<File>(),
-    [src, setSrc] = useState("");
-  const [saved, setSaved] = useState(false),
-    [result, setResult] = useState<Output>(),
-    [error, setError] = useState("");
-  const [stage, setStage] = useState<Stage>({
-    title: "Preparing video",
-    detail: "Opening the selected clip",
-  });
+  const [file, setFile] = useState<File>();
+  const [config, setConfig] = useState(defaults);
+  const [error, setError] = useState("");
+  const [result, setResult] = useState<Review | undefined>(() =>
+    sampleReview("./annotated.mp4"),
+  );
+  const [stage, setStage] = useState<Stage>();
   const [job, setJob] = useState<AbortController>();
-  const [still, setStill] = useState<Crossing>();
-  const pendingSeek = useRef<number | undefined>(undefined);
+  const [url, setURL] = useState("");
   const [retry, setRetry] = useState(0);
   const [clipProgress, setClipProgress] = useState<Stage>();
   const media = useRef<Promise<string> | undefined>(undefined);
-  // Event metadata is part of the UI bundle. Opening it never waits for video or a detector.
   useEffect(() => {
     const controller = new AbortController();
     let url = "";
-    if (saved) {
-      media.current = undefined;
-      return;
-    }
     setClipProgress(undefined);
     async function downloadSample() {
       const res = await fetch(sample, { signal: controller.signal });
@@ -379,67 +247,50 @@ function BrowserApp() {
       if (!clip) throw Error("Cannot read this clip.");
       url = URL.createObjectURL(clip);
       setClipProgress(undefined);
-      setSrc(url);
+      setURL(url);
       return url;
     }
     media.current = load();
     media.current.catch(() => {
-      if (!controller.signal.aborted)
-        setError("Could not open the clip. Retry or choose a local video.");
+      if (!controller.signal.aborted) {
+        setClipProgress(undefined);
+        setError(
+          "Could not open the clip. Run again to retry the download or choose a local video.",
+        );
+      }
     });
     return () => {
       controller.abort();
       if (url) URL.revokeObjectURL(url);
     };
-  }, [file, saved, retry]);
+  }, [file, retry]);
   useEffect(() => {
-    if (!result) return;
+    if (result?.kind !== "live") return;
     const timer = setTimeout(() => setResult(undefined), 30 * 60 * 1000);
     return () => clearTimeout(timer);
   }, [result]);
-  function reset(f?: File, preview = false) {
+  function reset(f?: File, reference = false) {
     video.current?.pause();
-    pendingSeek.current = undefined;
-    setStill(undefined);
-    if (f !== file || saved !== preview) setSrc("");
-    setSaved(preview);
+    if (file !== f) setURL("");
     setFile(f);
     setError("");
-    setResult(undefined);
+    setConfig(defaults);
+    setResult(f ? undefined : sampleReview("./annotated.mp4", reference));
   }
-  function showSample() {
-    reset(undefined, true);
-  }
-  function seek(e: Crossing) {
-    const v = video.current!;
-    v.pause();
-    const time = (e.frame + 0.25) / fps;
-    if (saved) setStill(e);
-    if (v.readyState < 1) pendingSeek.current = time;
-    else v.currentTime = Math.min(time, v.duration - 0.001);
-    if (innerWidth <= 840)
-      v.scrollIntoView({ block: "center", behavior: "smooth" });
-  }
-  async function submit() {
+  async function run() {
     if (job) return;
     const controller = new AbortController();
     const signal = controller.signal;
-    setError("");
+    if (!url && error) {
+      setRetry((n) => n + 1);
+      setError("");
+      return;
+    }
     setJob(controller);
-    setStage({
-      title: "Preparing video",
-      detail: file
-        ? "Opening local clip"
-        : "Loading the 10-second street scene",
-    });
     video.current?.pause();
-    // The sample results always represent the defaults. Start a fresh live run from that view.
-    const settings = saved ? defaults : config;
-    if (saved)
-      flushSync(() => {
-        reset();
-        setConfig(defaults);
-      });
+    setResult(undefined);
+    setError("");
+    setStage({ title: "Preparing video", detail: "Opening source clip" });
     try {
       const source = await Promise.race([
         media.current,
@@ -450,265 +301,76 @@ function BrowserApp() {
         ),
       ]);
       signal.throwIfAborted();
-      if (!source) throw Error("Video is still loading. Please retry.");
-      const output = await analyze(source, settings, signal, setStage);
+      if (!source) throw Error("Cannot decode video. Try another file.");
+      const data = await analyze(source, config, signal, setStage);
       if (!signal.aborted) {
-        setResult(output);
-        video.current!.currentTime = 0;
+        if (video.current) video.current.currentTime = 0;
+        setResult({ ...data, kind: "live", key: crypto.randomUUID() });
       }
     } catch (e) {
       if (!signal.aborted)
         setError(
           e instanceof Error && e.name !== "TypeError"
             ? e.message
-            : "Analysis failed. Check the video and connection, then retry.",
+            : "Cannot decode this video or load the detector. Check the file and retry.",
         );
     } finally {
+      setStage(undefined);
       setJob(undefined);
     }
   }
-  const reviewing = saved || !!result;
-  const metrics = saved ? savedMetrics : result?.metrics;
-  const events = saved ? savedEvents : result?.events;
   return (
     <>
-      <header>
-        <div className="shell nav">
-          <div className="brand">
-            <span>
-              <Scan size={27} />
-              <i />
-            </span>
-            VisionFlow
-          </div>
-          <span className="edition tag">Browser edition</span>
-          <a className="push link" href={repo}>
-            Source <ArrowUpRight size={16} />
-          </a>
-        </div>
-      </header>
-      <main className="shell">
-        <div className="title">
-          <div>
-            <h1>
-              {saved
-                ? "Precomputed sample results"
-                : result
-                  ? "Live analysis results"
-                  : "Crossing analysis"}
-            </h1>
-            <p>
-              {saved
-                ? "Recorded YOLOv8n predictions · 50% line · 30% confidence"
-                : result
-                  ? "Choose a crossing to see the highlighted object."
-                  : job
-                    ? "Keep this tab open while the video is analyzed."
-                    : "Explore precomputed crossings instantly or run YOLOv8n on your device."}
-            </p>
-          </div>
-          <div className="actions">
-            {!job && !saved && (
-              <button className="primary sampleAction" onClick={showSample}>
-                <ChartNoAxesColumn size={18} />
-                View Sample Results
-              </button>
-            )}
-            {reviewing && (
-              <button className="secondary" onClick={() => reset(file)}>
-                <RotateCcw size={16} />
-                Adjust line
-              </button>
-            )}
-            {saved && (
-              <button className="primary sampleAction" onClick={submit}>
-                <Play size={16} />
-                Run Live Analysis
-              </button>
-            )}
-            {file && (
-              <button
-                disabled={!!job}
-                className="secondary"
-                onClick={() => reset()}
-              >
-                Use sample
-              </button>
-            )}
-            <input
-              ref={input}
-              hidden
-              type="file"
-              aria-label="Open local clip"
-              accept="video/*"
-              onChange={(e) => {
-                const f = e.target.files?.[0];
-                e.target.value = "";
-                if (!f) return;
-                if (
-                  !f.size ||
-                  f.size > 20 * 1024 * 1024 ||
-                  !f.type.startsWith("video/")
-                ) {
-                  setError("Choose a playable video up to 20 MiB.");
-                  return;
-                }
-                reset(f);
-              }}
-            />
-            {!saved && !job && (
-              <button
-                disabled={!!job}
-                className="secondary"
-                onClick={() => input.current?.click()}
-              >
-                <Film size={16} />
-                Open video
-              </button>
-            )}
-          </div>
-        </div>
-        {error && (
-          <div role="alert">
-            <AlertCircle size={18} />
-            {error}
-            {!src && !saved && !job && (
-              <button
-                className="link"
-                onClick={() => {
-                  setRetry(retry + 1);
-                  setError("");
-                }}
-              >
-                Retry
-              </button>
-            )}
-          </div>
-        )}
-        <div className="grid">
-          <Player
-            key={saved ? "saved" : file ? "file" : "sample"}
-            video={video}
-            sample={!file}
-            src={saved ? "./annotated.mp4" : src}
-            poster={
-              file ? undefined : saved ? "./annotated.jpg" : "./ljubljana.jpg"
-            }
-            precomputed={saved}
-            clearStill={() => setStill(undefined)}
-            loadingText={
-              !saved && !file && !src && !error
-                ? (clipProgress?.detail ?? "Loading sample video…")
-                : undefined
-            }
-            ready={(duration) => {
-              if (pendingSeek.current !== undefined) {
-                video.current!.currentTime = Math.min(
-                  pendingSeek.current,
-                  duration - 0.001,
-                );
-                pendingSeek.current = undefined;
-              }
-            }}
-            name={file?.name || "Ljubljana · Street traffic"}
-            frame={0}
-            setFrame={() => {}}
-            line={config.line}
-            move={(line) => !job && setConfig({ ...config, line })}
-            overlay={
-              saved && still ? (
-                <img
-                  className="instantFrame"
-                  src={snapshots[still.frame]}
-                  alt={
-                    "Precomputed crossing at " +
-                    still.time_s.toFixed(2) +
-                    " seconds"
-                  }
-                />
-              ) : (
-                result && <Overlay video={video} result={result} />
-              )
-            }
-          />
-          {job ? (
-            <Loading
-              stage={!src && clipProgress ? clipProgress : stage}
-              cancel={() => job.abort()}
-            />
-          ) : metrics && events ? (
-            <Results
-              key={saved ? "sample" : "live"}
-              run={{ id: "browser", metrics }}
-              events={events}
-              downloadUrl={json(events)}
-              seek={seek}
-              precomputed={saved}
-              snapshots={saved ? snapshots : undefined}
-            />
-          ) : (
-            <Settings
-              config={config}
-              change={setConfig}
-              submit={submit}
-              action="Run Live Analysis"
-            />
-          )}
-        </div>
-        <div className="notes">
-          <span>
-            <Activity size={16} />
-            {saved ? "Precomputed · PyTorch" : "Live · WebAssembly"} · YOLOv8n ·{" "}
-            {saved ? savedMetrics.config.size : config.size} px ·{" "}
-            {metrics ? metrics.frames_processed + " frames" : "15 fps sampling"}
-          </span>
-          {metrics ? (
-            <div className="actions">
-              {saved && (
-                <a className="link" href="./annotated.mp4" download>
-                  <Download size={15} />
-                  Annotated MP4
-                </a>
-              )}
-              <a
-                className="link"
-                href={json(metrics)}
-                download={saved ? "precomputed-metrics.json" : "metrics.json"}
-              >
-                <Download size={15} />
-                {!saved && metrics.processing_s.toFixed(1) + " s · "}Metrics
-                JSON
-              </a>
-            </div>
-          ) : (
-            <span>Videos stay on this device · 15 s max · 20 MiB</span>
-          )}
-        </div>
-        <footer className="credit">
-          {!file && (
-            <div>
-              Sample from{" "}
-              <a href="https://commons.wikimedia.org/wiki/File:Traffic_on_a_cobbled_street_-_soundscape.webm">
-                Sounds of Changes
-              </a>{" "}
-              ·{" "}
-              <a href="https://creativecommons.org/licenses/by/3.0/">
-                CC BY 3.0
-              </a>{" "}
-              · Trimmed, muted and resized{saved ? " · Annotations added" : ""}
-            </div>
-          )}
-          <div>
-            <a href={repo}>VisionFlow &amp; Ultralytics YOLOv8n · AGPL-3.0</a> ·{" "}
-            <a href="./NOTICE.txt">Notices</a>
-          </div>
-          <div>
-            Live results expire after 30 minutes.{" "}
-            <a href={repo + "#quick-start-on-macos-or-linux"}>Local Docker</a>{" "}
-            adds history, manual labels and MP4 export for your own runs.
-          </div>
-        </footer>
-      </main>
+      <input
+        hidden
+        ref={input}
+        type="file"
+        aria-label="Open local clip"
+        accept="video/*"
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          e.target.value = "";
+          if (!f) return;
+          if (
+            !f.size ||
+            f.size > 20 * 1024 * 1024 ||
+            !f.type.startsWith("video/")
+          ) {
+            setError("Choose a playable video up to 20 MiB.");
+            return;
+          }
+          reset(f);
+        }}
+      />
+      <Studio
+        mode="browser"
+        health="Browser edition"
+        storage={
+          result?.kind === "live"
+            ? "Private · Results expire in 30 min"
+            : "Local video · 15 s max · 20 MiB"
+        }
+        video={video}
+        src={url}
+        name={file?.name || "Ljubljana · Street traffic"}
+        sample={!file}
+        config={config}
+        result={result}
+        progress={job ? clipProgress || stage : undefined}
+        error={error}
+        run={run}
+        change={(c) => {
+          video.current?.pause();
+          setConfig(c);
+          setResult(undefined);
+          setError("");
+        }}
+        edit={() => setResult(undefined)}
+        reset={() => reset()}
+        saved={() => reset(undefined, true)}
+        upload={() => input.current?.click()}
+        cancel={() => job?.abort()}
+      />
     </>
   );
 }

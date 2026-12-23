@@ -12,7 +12,7 @@ import {
   ChartNoAxesColumn,
   Timer,
 } from "lucide-react";
-import { Player } from "./Player";
+import { Monitor } from "./Monitor";
 import {
   api,
   createRun,
@@ -328,17 +328,14 @@ export function Annotation({ src, file, config, pending, setPending }: Props) {
       {error && <div role="alert">{error}</div>}
       <div className="grid">
         <div className="source">
-          <Player
+          <Monitor
             video={video}
             src={src}
             name={file?.name || "ljubljana.mp4"}
             sample={!file}
-            line={config.line}
-            move={() => {}}
-            band={config.band}
+            config={config}
+            change={() => {}}
             ready={setDuration}
-            frame={0}
-            setFrame={() => {}}
           />
           <div className="row fine">
             <Timer size={16} />

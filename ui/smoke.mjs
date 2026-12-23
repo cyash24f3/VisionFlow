@@ -49,7 +49,12 @@ try {
   const line = page.getByRole("slider", { name: /Line position/ });
   await line.press("ArrowLeft");
   assert.equal(await line.inputValue(), "49");
-  await page.locator(".placement").click({ position: { x: 289, y: 120 } });
+  const placement = page.locator(".placement");
+  const bounds = await placement.boundingBox();
+  assert(bounds);
+  await placement.click({
+    position: { x: bounds.width * 0.35, y: bounds.height / 2 },
+  });
   assert.equal(await line.inputValue(), "35");
   await button("Reset settings").click();
   assert.equal(await line.inputValue(), "50");

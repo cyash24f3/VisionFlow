@@ -2,15 +2,26 @@
 
 **[Live Docker app](https://cyash24f3-visionflow.onrender.com/)** · No login required
 
-Select **Run server analysis** to process the sample on the server, play the annotated video and download the events and metrics as JSON.
+The workstation opens on a precomputed crossing. Select **Run server analysis** to process the sample on the server, play the annotated video and download the events and metrics as JSON.
 
-Render Free sleeps after 15 idle minutes. Allow about a minute to wake up. Check the storage note in the app. SQLite on temporary disk resets on sleep, restart or redeployment. [PostgreSQL mode](deploy/README.md#durable-postgresql-mode) keeps private results for 24 hours.
+Render Free sleeps after 15 idle minutes. Allow about a minute to wake up. The live app uses [PostgreSQL](deploy/README.md#durable-postgresql-mode) to keep completed results for 24 hours from submission. Reopen **Run history** in the same browser to continue reviewing them.
 
-**[Live browser demo](https://cyash24f3.github.io/VisionFlow/)** · No account required · Select **View Sample Results** for immediate access to the annotated demo.
+**[Live browser demo](https://cyash24f3.github.io/VisionFlow/)** · No account required · The workstation opens on a precomputed crossing.
 
 Count people and vehicles crossing a line in short videos. Pick a crossing to see its bounding box, direction, timestamp and track ID. Export events and performance metrics as JSON.
 
 ![VisionFlow showing a precomputed car crossing in Ljubljana](docs/crossing.png)
+
+## Workstation controls
+
+The opening frame shows a recorded event. Amber marks the crossing and teal marks other detections. Drag the line or adjust its slider to configure the next analysis. Changing the settings clears the previous measurements. A result with annotations encoded into its video must be reopened with **Adjust** to drag the line on the source.
+
+- Select a diamond or crossing row to jump to its frame. The track plot shows the detection box’s horizontal center over time. It appears for the recorded sample and browser runs where individual boxes are available. The server returns an annotated video and event records.
+- Use Space for playback and the arrow keys to step through the analysis when player controls are not focused. The frame index starts at zero. Browser runs sample the source at 15 fps.
+- Download event JSON from the log and metrics from the toolbar. The sample and server results include a video download. Browser-only live results have canvas overlays and JSON exports.
+- The sample shows processing measurements from the recorded PyTorch run. Live results report only measured quantities. Detector latency includes more than model inference. The browser reports mean inference time. Server runs show median inference time when available.
+
+To regenerate the review tracks and filmstrip after setup, run `.venv/bin/python -m scripts.sample_tracks` from the root. This replays the sample with the existing native detector and verifies the events against the published JSON before writing the assets. The MP4 in the UI source is byte-identical to the licensed sample export and is included for the restricted Docker build context.
 
 ## Full-stack Docker edition
 
@@ -20,13 +31,13 @@ Count people and vehicles crossing a line in short videos. Pick a crossing to se
 
 ### View Sample Results
 
-Open the **precomputed** results to inspect two recorded crossings without loading the model or running inference. The event list, counts, metrics and two small crossing frames ship with the interface. You can inspect a selected crossing while the video buffers. The annotated video streams separately. Click either event to seek, play the clip or download the MP4 and both JSON files.
+Open the **precomputed** results to inspect two recorded crossings without loading the model or running inference. The event list, counts, metrics and two small crossing frames ship with the interface. You can inspect a selected crossing while the video buffers. The player draws saved tracks over the source clip. **Sample Results** opens the annotated MP4 separately. Click either event to seek, play the clip or download the MP4 and both JSON files.
 
 The [events](ui/src/sample/events.json) and [metrics](ui/src/sample/metrics.json) came from a real local PyTorch YOLOv8n run on the [Ljubljana sample](samples/ljubljana.mp4), with a 416 px long side, 50% line, ±6 px band and 30% confidence. The [annotated clip](samples/annotated.mp4) was re-encoded for streaming at the original resolution and frame rate. The metrics describe the original native run. [Regression tests](tests/test_sample.py) check the source hash, media and agreement with a new model run. There are no independent labels.
 
 ### Run Live Analysis
 
-Use **Run Live Analysis** for fresh in-browser inference. Starting from the preview uses the sample defaults. For custom settings, click **Adjust line**, change the position to 35% and run again. Try **Open video** for your own permitted clip. Event times and track IDs can differ from the recorded sample.
+Use **Run Live Analysis** for fresh in-browser inference. Starting from the preview uses the sample defaults. For custom settings, drag the line to 35% and run again. Try **Open video** for your own permitted clip. Event times and track IDs can differ from the recorded sample.
 
 The first live analysis needs roughly 24 MiB of model and WebAssembly assets before compression. Live analysis shows video preparation, download progress, runtime startup, frame count, throughput and stage estimates based on measured progress. Network estimates can fluctuate. The [loader](ui/src/engine.ts) checks both assets against build-time SHA-256 hashes, caches verified bytes when storage permits, and reuses the initialized worker for five idle minutes. Each run resets tracks and settings. A reload initializes a new worker and can use cached bytes. Storage eviction or private browsing restrictions can cause fresh downloads. The cache contains only the model and runtime.
 
@@ -259,3 +270,7 @@ The non-root container mounts the verified checkpoint read-only. Compose keeps i
 VisionFlow is distributed under the [GNU AGPL v3](LICENSE). Source for both editions, build scripts and dependency locks are in this repository. See [third-party notices](NOTICE.txt). The browser graph is the dynamic FP32 opset 17 conversion of the [Ultralytics YOLOv8n COCO checkpoint](https://huggingface.co/Ultralytics/YOLOv8) under [AGPL-3.0](https://www.ultralytics.com/license). [Download and verify the original](scripts/weights.py) before running the [exporter](scripts/export_onnx.py). Export metadata such as the date can change the file hash. No training data is bundled.
 
 [Traffic on a cobbled street – soundscape](https://commons.wikimedia.org/wiki/File:Traffic_on_a_cobbled_street_-_soundscape.webm) by Sounds of Changes, Ljubljana, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). The excerpt begins at 3.7 seconds, lasts 10 seconds and was muted, scaled to 960 × 540 and encoded at 15 fps. The screenshot, video posters and annotated MP4 use this excerpt. The interface adds controls and the annotated footage adds detector and tracking overlays.
+
+### Workstation browser checks
+
+With the two preview builds running, set `SERVER_URL` and `PAGES_URL` to their respective root URLs and run `node ui/workstation-smoke.mjs`. Use `CHROME_BIN` for a custom Chromium executable. Set `AXE_PATH` to a local copy of axe-core's axe.min.js to include automated accessibility checks. This optional test injection only affects the disposable test context. The other smoke scripts run with the normal content security policy.
