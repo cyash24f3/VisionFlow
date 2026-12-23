@@ -1,5 +1,7 @@
 # VisionFlow
 
+**[Live demo](https://cyash24f3.github.io/VisionFlow/)** · No account required · Select **Analyze sample** to start.
+
 Count people and vehicles crossing a line in short videos. Pick a crossing to see its bounding box, direction, timestamp and track ID. Export events and performance metrics as JSON.
 
 ![VisionFlow browser edition with a selected car crossing in Ljubljana](docs/crossing.png)
