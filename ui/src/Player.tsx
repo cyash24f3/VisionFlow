@@ -16,6 +16,9 @@ type Props = {
   sample: boolean;
   run?: Run;
   band?: number;
+  precomputed?: boolean;
+  loadingText?: string;
+  poster?: string;
   overlay?: React.ReactNode;
   ready?: (duration: number) => void;
   line: number;
@@ -30,6 +33,9 @@ export function Player({
   sample,
   run,
   band,
+  precomputed,
+  loadingText,
+  poster,
   overlay,
   ready,
   line,
@@ -43,6 +49,7 @@ export function Player({
     [resolution, setResolution] = useState(""),
     [speed, setSpeed] = useState(1),
     [failed, setFailed] = useState(false);
+  const [buffering, setBuffering] = useState(!!precomputed);
   const stage = useRef<HTMLDivElement>(null);
   const metrics = run?.metrics;
   const fallback = metrics && (failed || metrics.output !== "annotated.mp4");
@@ -68,7 +75,9 @@ export function Player({
       <div className="bar">
         <Film size={18} />
         <strong className="trim">{name}</strong>
-        {sample && !metrics && <span className="tag">Sample</span>}
+        {sample && !metrics && (
+          <span className="tag">{precomputed ? "Precomputed" : "Sample"}</span>
+        )}
         <span className="push meta">
           {resolution}
           {metrics ? " · " + metrics.source.fps.toFixed(1) + " fps" : ""}
@@ -99,7 +108,8 @@ export function Player({
               <video
                 key={src}
                 ref={video}
-                src={src}
+                src={src || undefined}
+                poster={poster}
                 playsInline
                 muted
                 preload="auto"
@@ -109,14 +119,21 @@ export function Player({
                   setDuration(v.duration);
                   ready?.(v.duration);
                 }}
-                onSeeked={(e) => setTime(e.currentTarget.currentTime)}
+                onLoadedData={() => setBuffering(false)}
+                onSeeking={() => setBuffering(true)}
+                onWaiting={() => setBuffering(true)}
+                onCanPlay={() => setBuffering(false)}
+                onSeeked={(e) => {
+                  setTime(e.currentTarget.currentTime);
+                  setBuffering(false);
+                }}
                 onTimeUpdate={(e) => setTime(e.currentTarget.currentTime)}
                 onPlay={() => setPlaying(true)}
                 onPause={() => setPlaying(false)}
                 onError={() => setFailed(true)}
               />
               {overlay}
-              {!metrics && !overlay && !failed && (
+              {!metrics && !precomputed && !overlay && !failed && (
                 <div
                   className={
                     band === undefined ? "placement" : "placement fixed"
@@ -228,15 +245,21 @@ export function Player({
       </div>
       <div className="hint">
         <ScanLine size={16} />
-        {fallback
-          ? "MP4 unavailable. Inspect the annotated frames."
-          : failed
-            ? "Try another MP4, MOV or WebM video."
-            : metrics || overlay
-              ? "Annotated video · Select an event to inspect its frame."
-              : band !== undefined
-                ? "Mark when the object’s bottom centre first clears the shaded band on the opposite side."
-                : "Drag the line on the video or use the position slider."}
+        {loadingText
+          ? loadingText
+          : precomputed && buffering && !failed
+            ? "Loading annotated footage · You can select events now."
+            : fallback
+              ? "MP4 unavailable. Inspect the annotated frames."
+              : failed
+                ? "Try another MP4, MOV or WebM video."
+                : precomputed
+                  ? "Precomputed footage · Choose an event to jump to its crossing."
+                  : metrics || overlay
+                    ? "Annotated video · Select an event to inspect its frame."
+                    : band !== undefined
+                      ? "Mark when the object’s bottom centre first clears the shaded band on the opposite side."
+                      : "Drag the line on the video or use the position slider."}
       </div>
     </section>
   );

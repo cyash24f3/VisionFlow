@@ -1,0 +1,18 @@
+[
+  {
+    "frame": 22,
+    "time_s": 1.466667,
+    "class": "car",
+    "direction": "right_to_left",
+    "track_id": 6,
+    "confidence": 0.88878
+  },
+  {
+    "frame": 107,
+    "time_s": 7.133333,
+    "class": "car",
+    "direction": "right_to_left",
+    "track_id": 14,
+    "confidence": 0.66875
+  }
+]

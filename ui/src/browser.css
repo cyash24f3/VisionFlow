@@ -46,3 +46,47 @@
     margin-bottom: 0;
   }
 }
+.actions .sampleAction {
+  width: auto;
+  height: 42px;
+  font-size: 14px;
+}
+.progress {
+  text-align: center;
+  padding: 24px;
+  font-variant-numeric: tabular-nums;
+}
+.progress p {
+  margin: 0 0 10px;
+}
+.progress progress {
+  height: 12px;
+  width: 100%;
+}
+.screen:has(video[poster]) {
+  width: 100%;
+  aspect-ratio: 16/9;
+  max-width: calc(64vh * 16 / 9);
+}
+.screen video[poster] {
+  aspect-ratio: 16/9;
+}
+.stage:fullscreen .screen {
+  max-width: 100%;
+}
+@media (max-width: 600px) {
+  .title .sampleAction {
+    height: 39px;
+    font-size: 12px;
+    padding: 0 12px;
+  }
+  .title .actions {
+    flex-wrap: wrap;
+  }
+  .meta {
+    font-size: 10px;
+  }
+  .notes .actions {
+    flex-wrap: wrap;
+  }
+}

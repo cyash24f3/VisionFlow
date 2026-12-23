@@ -161,6 +161,7 @@ export function Results({
   events,
   seek,
   downloadUrl,
+  precomputed,
 }: {
   run: {
     metrics?: Pick<
@@ -177,6 +178,7 @@ export function Results({
   events: Crossing[];
   seek: (e: Crossing) => void;
   downloadUrl?: string;
+  precomputed?: boolean;
 }) {
   const m = run.metrics!;
   const [selected, setSelected] = useState(-1);
@@ -189,7 +191,7 @@ export function Results({
         <a
           className="push link"
           href={downloadUrl ?? "/api/runs/" + run.id + "/events"}
-          download="events.json"
+          download={precomputed ? "precomputed-events.json" : "events.json"}
         >
           <Download size={15} />
           JSON

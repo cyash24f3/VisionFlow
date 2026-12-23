@@ -1,0 +1,48 @@
+{
+  "input_sha256": "58768111f85379222aa4fa5c731c5f6a05b317f868f3606b2b8e470fe145a828",
+  "source": {
+    "width": 960,
+    "height": 540,
+    "fps": 15.0,
+    "frames": 150
+  },
+  "frames_processed": 150,
+  "frame_stride": 1,
+  "backend": "YOLOv8n · Ultralytics / PyTorch",
+  "device": "CPU · arm64",
+  "config": {
+    "line": 0.5,
+    "band": 6,
+    "confidence": 0.3,
+    "size": 416,
+    "classes": [
+      "person",
+      "bicycle",
+      "car",
+      "motorcycle",
+      "bus",
+      "truck"
+    ],
+    "line_px": 480,
+    "nms_iou": 0.5,
+    "track_iou": 0.2,
+    "max_missing": 5,
+    "max_detections": 100
+  },
+  "crossings": 2,
+  "track_ids": 30,
+  "crossing_tracks": 2,
+  "left_to_right": 0,
+  "right_to_left": 2,
+  "accuracy": "Accuracy not evaluated",
+  "output": "annotated.mp4",
+  "warmup_ms": 97.964,
+  "processing_s": 8.59197,
+  "processing_fps": 17.458,
+  "decode_s": 0.22514,
+  "render_s": 1.99204,
+  "transcode_s": 0.62258,
+  "detector_s": 5.70079,
+  "detector_p50_ms": 26.107,
+  "detector_p95_ms": 71.506
+}

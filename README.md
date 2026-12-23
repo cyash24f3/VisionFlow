@@ -1,20 +1,30 @@
 # VisionFlow
 
-**[Live demo](https://cyash24f3.github.io/VisionFlow/)** · No account required · Select **Analyze sample** to start.
+**[Live demo](https://cyash24f3.github.io/VisionFlow/)** · No account required · Select **View Sample Results** for immediate access to the annotated demo.
 
 Count people and vehicles crossing a line in short videos. Pick a crossing to see its bounding box, direction, timestamp and track ID. Export events and performance metrics as JSON.
 
-![VisionFlow browser edition with a selected car crossing in Ljubljana](docs/crossing.png)
+![VisionFlow showing a precomputed car crossing in Ljubljana](docs/crossing.png)
 
 ## Browser edition
 
-Click **Analyze sample** to run YOLOv8n over the 10-second street scene. Play the annotated result or select an event to pause at the crossing. Click **Adjust line**, change the position from 50% to 35% and run it again. Cars travelling left reach the new line later. Try **Open video** for your own permitted clip.
+### View Sample Results
 
-The first analysis fetches roughly 24 MiB of model and WebAssembly assets. Use a modern browser with WebAssembly SIMD, module workers and H.264 playback. Keep the tab open while the progress bar advances. Speed depends on your device. The app samples at 15 fps, up to 225 frames, 15 seconds, 20 MiB and 1920 × 1080 pixels. Clips remain on the device. One job runs per tab and results expire after 30 minutes, on replacement or on reload.
+Open the **precomputed** results to inspect two recorded crossings without loading the model or running inference. The event list, counts and metrics ship with the interface. The annotated video streams separately. Click either event to seek, play the clip or download the MP4 and both JSON files.
+
+The [events](ui/src/sample/events.json) and [metrics](ui/src/sample/metrics.json) came from a real local PyTorch YOLOv8n run on the [Ljubljana sample](samples/ljubljana.mp4), with a 416 px long side, 50% line, ±6 px band and 30% confidence. The [annotated clip](samples/annotated.mp4) was re-encoded for streaming at the original resolution and frame rate. The metrics describe the original native run. [Regression tests](tests/test_sample.py) check the source hash, media and agreement with a new model run. There are no independent labels.
+
+### Run Live Analysis
+
+Use **Run Live Analysis** for fresh in-browser inference. Starting from the preview uses the sample defaults. For custom settings, click **Adjust line**, change the position to 35% and run again. Try **Open video** for your own permitted clip. Event times and track IDs can differ from the recorded sample.
+
+The first live analysis needs roughly 24 MiB of model and WebAssembly assets before compression. Live analysis shows video preparation, download progress, runtime startup, frame count, throughput and stage estimates based on measured progress. Network estimates can fluctuate. The [loader](ui/src/engine.ts) checks both assets against build-time SHA-256 hashes, caches verified bytes when storage permits, and reuses the initialized worker for five idle minutes. Each run resets tracks and settings. A reload initializes a new worker and can use cached bytes. Storage eviction or private browsing restrictions can cause fresh downloads. The cache contains only the model and runtime.
+
+Use a modern browser with WebAssembly SIMD, module workers and H.264 playback. Keep the tab open while the progress bar advances. The app samples at 15 fps, up to 225 frames, 15 seconds, 20 MiB and 1920 × 1080 pixels. Local videos remain on the device. One job runs per tab. Live results expire after 30 minutes, on replacement or on reload.
 
 The browser shares the React player, controls and event list with the local app. It uses the same checkpoint, RGB normalization, stride-32 letterboxing, confidence threshold, best-class selection, class-aware NMS and tracking rules. [Worker](web/infer.mjs) runs the FP32 graph on a single WASM CPU thread. [Detection and tracking](web/detection.mjs) ports the Python logic. Browser decoding, canvas interpolation, floating-point rounding and sampling can change boxes, IDs and events. The sample has 150 frames at 15 fps. Other clips are resampled and may miss short crossings.
 
-Use the local stack for original-rate processing, annotated MP4 export, persistent history, manual labels, CSV scoring and the REST API. The static site has no backend or upload endpoint. Its relative `health.json` identifies the published source revision and graph hash only.
+Use the local stack for original-rate processing, annotated MP4 export for new runs, persistent history, manual labels, CSV scoring and the REST API. The static site has no backend or upload endpoint. Its relative `health.json` identifies the published source revision and graph hash only.
 
 ```mermaid
 flowchart LR
@@ -35,12 +45,32 @@ Use Node.js 24 with npm and a Git checkout. The reviewed static build uses relat
 ```sh
 (cd web && npm ci --ignore-scripts --no-audit --no-fund && node --test test.mjs)
 (cd ui && npm ci --no-audit --no-fund && npm run lint && node pages.mjs)
-python3 -m http.server 8080 --bind 127.0.0.1 -d publish
+(cd publish && ../ui/node_modules/.bin/vite preview --outDir . --host 127.0.0.1 --port 8080 --strictPort)
 # In another terminal
 cd ui
 npx playwright install chromium
-APP_URL=http://127.0.0.1:8080/ node pages-smoke.mjs
+export APP_URL=http://127.0.0.1:8080/
+node sample-smoke.mjs
+node pages-smoke.mjs
+node engine-smoke.mjs
+node performance.mjs
 ```
+
+### Browser timing check
+
+One paired local check in Chromium 160 on Apple Silicon. Each build used a fresh signed-out browser context, a loopback static server and the same 150-frame sample at 416 px. The cold run started with an empty cache. The warm run repeated identical settings immediately in the same tab. Times in seconds run from the live button action to visible events after video readiness. Detector setup includes asset reads, worker startup and session initialization. The processing column includes frame seeking, inference and tracking.
+
+| Build | Run | Detector setup | Processing | Click to events |
+| --- | --- | ---: | ---: | ---: |
+| Previous, e26d16b | Cold | 0.262 | 14.736 | 15.474 |
+| Previous, e26d16b | Warm | 0.233 | 14.630 | 15.420 |
+| Updated | Cold | 0.302 | 14.405 | 14.991 |
+| Updated | Warm | <0.001 | 14.334 | 14.898 |
+| Updated | Reload with cached assets | 0.217 | 16.388 | 16.923 |
+
+These individual observations do not establish an inference speedup. The updated cold setup took slightly longer. The updated warm run made zero model or runtime requests. Reload read the cached assets and rebuilt the session. Live metrics also separate asset time, initialization and cumulative ONNX session calls. Timing varies with device load, caching and connection quality. The precomputed path skips this entire stage.
+
+Run [performance.mjs](ui/performance.mjs) as above against each static build, setting `BASELINE=1` when testing the previous UI. For a matched timing comparison both builds can use `python3 -m http.server 8080 --bind 127.0.0.1 -d publish`. Use a byte-range capable server such as the Vite preview above for seeking in the streamed MP4.
 
 ## Quick start on macOS or Linux
 
@@ -218,4 +248,4 @@ The non-root container mounts the verified checkpoint read-only. Compose keeps i
 
 VisionFlow is distributed under the [GNU AGPL v3](LICENSE). Source for both editions, build scripts and dependency locks are in this repository. See [third-party notices](NOTICE.txt). The browser graph is the dynamic FP32 opset 17 conversion of the [Ultralytics YOLOv8n COCO checkpoint](https://huggingface.co/Ultralytics/YOLOv8) under [AGPL-3.0](https://www.ultralytics.com/license). [Download and verify the original](scripts/weights.py) before running the [exporter](scripts/export_onnx.py). Export metadata such as the date can change the file hash. No training data is bundled.
 
-[Traffic on a cobbled street – soundscape](https://commons.wikimedia.org/wiki/File:Traffic_on_a_cobbled_street_-_soundscape.webm) by Sounds of Changes, Ljubljana, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). The excerpt begins at 3.7 seconds, lasts 10 seconds and was muted, scaled to 960 × 540 and encoded at 15 fps. The screenshot adds the interface and detection overlays.
+[Traffic on a cobbled street – soundscape](https://commons.wikimedia.org/wiki/File:Traffic_on_a_cobbled_street_-_soundscape.webm) by Sounds of Changes, Ljubljana, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). The excerpt begins at 3.7 seconds, lasts 10 seconds and was muted, scaled to 960 × 540 and encoded at 15 fps. The screenshot, video posters and annotated MP4 use this excerpt. The interface adds controls and the annotated footage adds detector and tracking overlays.

@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
+import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import {
   Scan,
+  Play,
+  ChartNoAxesColumn,
   ArrowUpRight,
   LoaderCircle,
   RotateCcw,
@@ -17,6 +20,9 @@ import { Player } from "./Player";
 import { Results, Settings } from "./Panels";
 import { defaults, type Config, type Crossing } from "./types";
 
+import savedEvents from "./sample/events.json";
+import savedMetrics from "./sample/metrics.json";
+import { prepare, releaseEngine, type Stage, type Report } from "./engine";
 const sample = "./ljubljana.mp4";
 const repo = "https://github.com/cyash24f3/VisionFlow";
 const fps = 15;
@@ -65,74 +71,22 @@ function next(
     target.addEventListener("error", fail);
   });
 }
-// Read both assets in parallel and renew the timeout as bytes arrive.
-// The expected sizes are the decoded lengths of the locked release files.
-async function loadEngine(
-  parent: AbortSignal,
-  report: (percent: number) => void,
-) {
-  const controller = new AbortController();
-  const stop = () => controller.abort();
-  parent.addEventListener("abort", stop, { once: true });
-  const sizes = [12677641, 12361745],
-    loaded = [0, 0];
-  async function read(path: string, index: number) {
-    let timer = window.setTimeout(stop, 60000);
-    try {
-      const res = await fetch(path, { signal: controller.signal });
-      if (!res.ok || !res.body) throw Error();
-      const reader = res.body.getReader();
-      const result = new Uint8Array(sizes[index]);
-      let previous = -1;
-      for (;;) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        window.clearTimeout(timer);
-        timer = window.setTimeout(stop, 60000);
-        result.set(value, loaded[index]);
-        loaded[index] += value.length;
-        const percent = Math.floor(
-          (100 * (loaded[0] + loaded[1])) / (sizes[0] + sizes[1]),
-        );
-        if (percent !== previous) {
-          report(percent);
-          previous = percent;
-        }
-      }
-      if (loaded[index] !== result.length) throw Error();
-      return result;
-    } finally {
-      window.clearTimeout(timer);
-    }
-  }
-  try {
-    const [model, wasm] = await Promise.all([
-      read("./yolov8n.onnx", 0),
-      read("./ort-wasm-simd-threaded.wasm", 1),
-    ]);
-    return { model, wasm };
-  } catch {
-    stop();
-    throw Error(
-      "Model download interrupted. Check your connection and try again.",
-    );
-  } finally {
-    parent.removeEventListener("abort", stop);
-  }
-}
 async function analyze(
   src: string,
   config: Config,
   signal: AbortSignal,
-  progress: (done: number, total: number) => void,
-  download: (percent: number) => void,
+  report: Report,
 ) {
   const v = document.createElement("video");
   v.muted = true;
   v.playsInline = true;
   v.preload = "auto";
-  let worker: Worker | undefined;
+  let completed = false;
   try {
+    report({
+      title: "Checking video",
+      detail: "Reading dimensions and duration",
+    });
     const load = next(v, "loadeddata", signal);
     v.src = src;
     v.load();
@@ -166,9 +120,9 @@ async function analyze(
     const frames: Box[][] = [],
       events: Crossing[] = [];
     const start = performance.now();
-    const { model, wasm } = await loadEngine(signal, download);
+    const { worker, mode, payload, transfer } = await prepare(signal, report);
+    const init = performance.now();
     signal.throwIfAborted();
-    worker = new Worker("./infer.mjs?v=2", { type: "module" });
     async function exchange(data: object, transfer: Transferable[] = []) {
       const response = next(worker!, "message", signal, 90000);
       worker!.postMessage(data, transfer);
@@ -178,12 +132,11 @@ async function analyze(
     }
     await exchange(
       {
-        model,
-        wasm,
+        ...payload,
         config,
         geometry: { width, height, w, h, left, top, scale },
       },
-      [model.buffer, wasm.buffer],
+      transfer,
     );
     const loaded = performance.now();
     // Seek in parallel with inference, with only one frame in flight.
@@ -194,7 +147,13 @@ async function analyze(
       await seek;
     }
     let created = 0;
-    progress(0, total);
+    let inferenceMs = 0;
+    report({
+      title: "Analyzing frames",
+      detail: "Timing the first frames…",
+      done: 0,
+      total,
+    });
     for (let frame = 0; frame < total; frame++) {
       signal.throwIfAborted();
       ctx.drawImage(v, left, top, dw, dh);
@@ -216,8 +175,19 @@ async function analyze(
             direction: b.direction,
             confidence: +b.score.toFixed(5),
           });
-      progress(frame + 1, total);
+      inferenceMs += result.inferenceMs;
+      const done = frame + 1,
+        seconds = (performance.now() - loaded) / 1000;
+      const speed = done / seconds;
+      report({
+        title: "Analyzing frames",
+        detail: done + " / " + total + " frames · " + speed.toFixed(1) + " fps",
+        done,
+        total,
+        eta: done >= 5 ? (total - done) / speed : undefined,
+      });
     }
+    completed = true;
     const right = events.filter((e) => e.direction === "right_to_left").length;
     return {
       frames,
@@ -226,6 +196,10 @@ async function analyze(
         source: { width, height, sampling_fps: fps },
         settings: config,
         frames_processed: total,
+        engine_source: mode,
+        asset_load_s: (init - start) / 1000,
+        initialization_s: (loaded - init) / 1000,
+        inference_s: inferenceMs / 1000,
         model_load_s: (loaded - start) / 1000,
         processing_s: (performance.now() - loaded) / 1000,
         crossings: events.length,
@@ -237,7 +211,7 @@ async function analyze(
       },
     };
   } finally {
-    worker?.terminate();
+    releaseEngine(completed);
     v.removeAttribute("src");
     v.load();
   }
@@ -305,82 +279,191 @@ function Overlay({
   }, [video, result, width, height, settings]);
   return <canvas ref={ref} width={width} height={height} />;
 }
+function Loading({ stage, cancel }: { stage: Stage; cancel: () => void }) {
+  const { title, detail, done, total, eta } = stage;
+  const seconds = eta === undefined ? undefined : Math.max(1, Math.ceil(eta));
+  return (
+    <section className="card progress" role="status">
+      <LoaderCircle size={30} />
+      <h2>{title}</h2>
+      <progress aria-label={title} value={done} max={total || 1} />
+      <strong>{detail}</strong>
+      <p>
+        {seconds
+          ? "About " +
+            (seconds < 60
+              ? seconds + " s"
+              : Math.floor(seconds / 60) + " min " + (seconds % 60) + " s") +
+            " left in this stage"
+          : title === "Analyzing frames"
+            ? "Estimating remaining time…"
+            : "Live analysis · on this device"}
+      </p>
+      <button className="link" onClick={cancel}>
+        Cancel
+      </button>
+    </section>
+  );
+}
 function BrowserApp() {
   const video = useRef<HTMLVideoElement>(null),
     input = useRef<HTMLInputElement>(null);
   const [config, setConfig] = useState(defaults),
     [file, setFile] = useState<File>(),
     [src, setSrc] = useState("");
-  const [result, setResult] = useState<Output>(),
+  const [saved, setSaved] = useState(false),
+    [result, setResult] = useState<Output>(),
     [error, setError] = useState("");
-  const [download, setDownload] = useState(0);
-  const [job, setJob] = useState<AbortController>(),
-    [progress, setProgress] = useState([0, 0]);
+  const [stage, setStage] = useState<Stage>({
+    title: "Preparing video",
+    detail: "Opening the selected clip",
+  });
+  const [job, setJob] = useState<AbortController>();
+  const pendingSeek = useRef<number | undefined>(undefined);
+  const [retry, setRetry] = useState(0);
+  const [clipProgress, setClipProgress] = useState<Stage>();
+  const media = useRef<Promise<string> | undefined>(undefined);
+  // Event metadata is part of the UI bundle. Opening it never waits for video or a detector.
   useEffect(() => {
-    // Blob playback also supports exact seeking on hosts without byte ranges.
     const controller = new AbortController();
     let url = "";
-    setSrc("");
-    async function load() {
-      const media =
-        file ??
-        (await fetch(sample, { signal: controller.signal }).then((r) => {
-          if (!r.ok) throw Error();
-          return r.blob();
-        }));
-      if (controller.signal.aborted || !media) return;
-      url = URL.createObjectURL(media);
-      setSrc(url);
+    if (saved) {
+      media.current = undefined;
+      return;
     }
-    load().catch(() => {
+    setClipProgress(undefined);
+    async function downloadSample() {
+      const res = await fetch(sample, { signal: controller.signal });
+      if (!res.ok || !res.body)
+        throw Error("Sample unavailable. Retry or choose a local clip.");
+      const total = Number(res.headers.get("Content-Length"));
+      const reader = res.body.getReader();
+      const chunks: Uint8Array<ArrayBuffer>[] = [];
+      const start = performance.now();
+      let count = 0,
+        last = -1;
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        chunks.push(value);
+        count += value.length;
+        const pct = total
+          ? Math.min(100, Math.floor((100 * count) / total))
+          : 0;
+        if (pct !== last && !controller.signal.aborted) {
+          last = pct;
+          const elapsed = (performance.now() - start) / 1000;
+          setClipProgress({
+            title: "Preparing video",
+            detail: total
+              ? "Loading sample · " + pct + "%"
+              : "Loading sample video…",
+            done: total ? pct : undefined,
+            total: 100,
+            eta:
+              total > count && elapsed > 1
+                ? ((total - count) * elapsed) / count
+                : undefined,
+          });
+        }
+      }
+      return new Blob(chunks, { type: "video/mp4" });
+    }
+    async function load() {
+      const clip = file ?? (await downloadSample());
+      controller.signal.throwIfAborted();
+      if (!clip) throw Error("Cannot read this clip.");
+      url = URL.createObjectURL(clip);
+      setClipProgress(undefined);
+      setSrc(url);
+      return url;
+    }
+    media.current = load();
+    media.current.catch(() => {
       if (!controller.signal.aborted)
-        setError("Sample unavailable. Reload the page or open a local video.");
+        setError("Could not open the clip. Retry or choose a local video.");
     });
     return () => {
       controller.abort();
       if (url) URL.revokeObjectURL(url);
     };
-  }, [file]);
+  }, [file, saved, retry]);
   useEffect(() => {
     if (!result) return;
     const timer = setTimeout(() => setResult(undefined), 30 * 60 * 1000);
     return () => clearTimeout(timer);
   }, [result]);
-  function reset(f?: File) {
-    setResult(undefined);
-    setError("");
+  function reset(f?: File, preview = false) {
+    video.current?.pause();
+    pendingSeek.current = undefined;
+    if (f !== file || saved !== preview) setSrc("");
+    setSaved(preview);
     setFile(f);
+    setError("");
+    setResult(undefined);
+  }
+  function showSample() {
+    reset(undefined, true);
+  }
+  function seek(e: Crossing) {
+    const v = video.current!;
+    v.pause();
+    const time = (e.frame + 0.25) / fps;
+    if (v.readyState < 1) pendingSeek.current = time;
+    else v.currentTime = Math.min(time, v.duration - 0.001);
+    if (innerWidth <= 840)
+      v.scrollIntoView({ block: "center", behavior: "smooth" });
   }
   async function submit() {
-    if (job || !src) return;
+    if (job) return;
     const controller = new AbortController();
+    const signal = controller.signal;
     setError("");
     setJob(controller);
-    setDownload(0);
-    setProgress([0, 0]);
+    setStage({
+      title: "Preparing video",
+      detail: file
+        ? "Opening local clip"
+        : "Loading the 10-second street scene",
+    });
     video.current?.pause();
+    // The sample results always represent the defaults. Start a fresh live run from that view.
+    const settings = saved ? defaults : config;
+    if (saved)
+      flushSync(() => {
+        reset();
+        setConfig(defaults);
+      });
     try {
-      const output = await analyze(
-        src,
-        config,
-        controller.signal,
-        (a, b) => setProgress([a, b]),
-        setDownload,
-      );
-      if (!controller.signal.aborted) {
+      const source = await Promise.race([
+        media.current,
+        new Promise<never>((_, reject) =>
+          signal.addEventListener("abort", () => reject(signal.reason), {
+            once: true,
+          }),
+        ),
+      ]);
+      signal.throwIfAborted();
+      if (!source) throw Error("Video is still loading. Please retry.");
+      const output = await analyze(source, settings, signal, setStage);
+      if (!signal.aborted) {
         setResult(output);
         video.current!.currentTime = 0;
       }
     } catch (e) {
-      if (!controller.signal.aborted)
+      if (!signal.aborted)
         setError(
-          e instanceof Error ? e.message : "Analysis failed. Try the sample.",
+          e instanceof Error && e.name !== "TypeError"
+            ? e.message
+            : "Analysis failed. Check the video and connection, then retry.",
         );
     } finally {
       setJob(undefined);
     }
   }
-  const [done, total] = progress;
+  const reviewing = saved || !!result;
+  const metrics = saved ? savedMetrics : result?.metrics;
+  const events = saved ? savedEvents : result?.events;
   return (
     <>
       <header>
@@ -401,18 +484,40 @@ function BrowserApp() {
       <main className="shell">
         <div className="title">
           <div>
-            <h1>Crossing analysis</h1>
+            <h1>
+              {saved
+                ? "Precomputed sample results"
+                : result
+                  ? "Live analysis results"
+                  : "Crossing analysis"}
+            </h1>
             <p>
-              {result
-                ? "Select a crossing to inspect the highlighted object."
-                : "Count people and vehicles as they cross the mint line."}
+              {saved
+                ? "Recorded YOLOv8n predictions · 50% line · 30% confidence"
+                : result
+                  ? "Choose a crossing to see the highlighted object."
+                  : job
+                    ? "Keep this tab open while the video is analyzed."
+                    : "Explore precomputed crossings instantly or run YOLOv8n on your device."}
             </p>
           </div>
           <div className="actions">
-            {result && (
+            {!job && !saved && (
+              <button className="primary sampleAction" onClick={showSample}>
+                <ChartNoAxesColumn size={18} />
+                View Sample Results
+              </button>
+            )}
+            {reviewing && (
               <button className="secondary" onClick={() => reset(file)}>
                 <RotateCcw size={16} />
                 Adjust line
+              </button>
+            )}
+            {saved && (
+              <button className="primary sampleAction" onClick={submit}>
+                <Play size={16} />
+                Run Live Analysis
               </button>
             )}
             {file && (
@@ -445,111 +550,114 @@ function BrowserApp() {
                 reset(f);
               }}
             />
-            <button
-              disabled={!!job}
-              className="secondary"
-              onClick={() => input.current?.click()}
-            >
-              <Film size={16} />
-              Open video
-            </button>
+            {!saved && !job && (
+              <button
+                disabled={!!job}
+                className="secondary"
+                onClick={() => input.current?.click()}
+              >
+                <Film size={16} />
+                Open video
+              </button>
+            )}
           </div>
         </div>
         {error && (
           <div role="alert">
             <AlertCircle size={18} />
             {error}
+            {!src && !saved && !job && (
+              <button
+                className="link"
+                onClick={() => {
+                  setRetry(retry + 1);
+                  setError("");
+                }}
+              >
+                Retry
+              </button>
+            )}
           </div>
         )}
         <div className="grid">
-          {!src ? (
-            <section className="card progress">Loading video…</section>
-          ) : (
-            <Player
-              video={video}
-              sample={!file}
-              src={src}
-              name={file?.name || "Ljubljana · Street traffic"}
-              frame={0}
-              setFrame={() => {}}
-              line={config.line}
-              move={(line) => !job && setConfig({ ...config, line })}
-              overlay={result && <Overlay video={video} result={result} />}
-            />
-          )}
-          {!src ? (
-            <></>
-          ) : job ? (
-            <section role="status" className="card progress">
-              <LoaderCircle size={32} />
-              <h2>
-                {total
-                  ? "Analyzing video"
-                  : download === 100
-                    ? "Starting detector"
-                    : "Loading video and model"}
-              </h2>
-              {total > 0 ? (
-                <>
-                  <progress value={done} max={total} />
-                  <p>
-                    {done} / {total} frames
-                  </p>
-                </>
-              ) : (
-                <>
-                  <progress
-                    aria-label="Loading model"
-                    value={download}
-                    max={100}
-                  />
-                  <p>{download}% · 24 MiB before compression</p>
-                </>
-              )}
-              <button className="link" onClick={() => job.abort()}>
-                Cancel
-              </button>
-            </section>
-          ) : result ? (
-            <Results
-              run={{ id: "browser", metrics: result.metrics }}
-              events={result.events}
-              downloadUrl={json(result.events)}
-              seek={(e) => {
-                const v = video.current!;
-                v.pause();
-                v.currentTime = Math.min(
-                  (e.frame + 0.25) / fps,
-                  v.duration - 0.001,
+          <Player
+            key={saved ? "saved" : file ? "file" : "sample"}
+            video={video}
+            sample={!file}
+            src={saved ? "./annotated.mp4" : src}
+            poster={
+              file ? undefined : saved ? "./annotated.jpg" : "./ljubljana.jpg"
+            }
+            precomputed={saved}
+            loadingText={
+              !saved && !file && !src && !error
+                ? (clipProgress?.detail ?? "Loading sample video…")
+                : undefined
+            }
+            ready={(duration) => {
+              if (pendingSeek.current !== undefined) {
+                video.current!.currentTime = Math.min(
+                  pendingSeek.current,
+                  duration - 0.001,
                 );
-                if (innerWidth <= 840)
-                  v.scrollIntoView({ block: "center", behavior: "smooth" });
-              }}
+                pendingSeek.current = undefined;
+              }
+            }}
+            name={file?.name || "Ljubljana · Street traffic"}
+            frame={0}
+            setFrame={() => {}}
+            line={config.line}
+            move={(line) => !job && setConfig({ ...config, line })}
+            overlay={result && <Overlay video={video} result={result} />}
+          />
+          {job ? (
+            <Loading
+              stage={!src && clipProgress ? clipProgress : stage}
+              cancel={() => job.abort()}
+            />
+          ) : metrics && events ? (
+            <Results
+              key={saved ? "sample" : "live"}
+              run={{ id: "browser", metrics }}
+              events={events}
+              downloadUrl={json(events)}
+              seek={seek}
+              precomputed={saved}
             />
           ) : (
             <Settings
               config={config}
               change={setConfig}
               submit={submit}
-              action={file ? "Analyze video" : "Analyze sample"}
+              action="Run Live Analysis"
             />
           )}
         </div>
         <div className="notes">
           <span>
             <Activity size={16} />
-            YOLOv8n · {config.size} px · CPU · 15 fps sampling
+            {saved ? "Precomputed · PyTorch" : "Live · WebAssembly"} · YOLOv8n ·{" "}
+            {saved ? savedMetrics.config.size : config.size} px ·{" "}
+            {metrics ? metrics.frames_processed + " frames" : "15 fps sampling"}
           </span>
-          {result ? (
-            <a
-              className="link"
-              href={json(result.metrics)}
-              download="metrics.json"
-            >
-              <Download size={15} />
-              {result.frames.length} frames in{" "}
-              {result.metrics.processing_s.toFixed(1)} s · Metrics JSON
-            </a>
+          {metrics ? (
+            <div className="actions">
+              {saved && (
+                <a className="link" href="./annotated.mp4" download>
+                  <Download size={15} />
+                  Annotated MP4
+                </a>
+              )}
+              <a
+                className="link"
+                href={json(metrics)}
+                download={saved ? "precomputed-metrics.json" : "metrics.json"}
+              >
+                <Download size={15} />
+                {!saved && metrics.processing_s.toFixed(1) + " s · "}Metrics
+                JSON
+              </a>
+            </div>
           ) : (
             <span>Videos stay on this device · 15 s max · 20 MiB</span>
           )}
@@ -565,7 +673,7 @@ function BrowserApp() {
               <a href="https://creativecommons.org/licenses/by/3.0/">
                 CC BY 3.0
               </a>{" "}
-              · Trimmed, muted and resized
+              · Trimmed, muted and resized{saved ? " · Annotations added" : ""}
             </div>
           )}
           <div>
@@ -573,9 +681,9 @@ function BrowserApp() {
             <a href="./NOTICE.txt">Notices</a>
           </div>
           <div>
-            Results expire after 30 minutes.{" "}
+            Live results expire after 30 minutes.{" "}
             <a href={repo + "#quick-start-on-macos-or-linux"}>Local Docker</a>{" "}
-            adds history, manual labels and annotated MP4 export.
+            adds history, manual labels and MP4 export for your own runs.
           </div>
         </footer>
       </main>

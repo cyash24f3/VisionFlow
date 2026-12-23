@@ -6,7 +6,21 @@ const dir = "../publish/";
 const revision =
   process.env.LOCAL_PREVIEW ||
   execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim();
+const ort = "../web/node_modules/onnxruntime-web/dist/";
+const assets = await Promise.all(
+  ["../models/yolov8n.onnx", ort + "ort-wasm-simd-threaded.wasm"].map(
+    async (path) => {
+      const bytes = await readFile(path);
+      return {
+        name: path.split("/").pop(),
+        size: bytes.length,
+        hash: createHash("sha256").update(bytes).digest("hex"),
+      };
+    },
+  ),
+);
 await build({
+  define: { __ENGINE_ASSETS__: JSON.stringify(assets) },
   configFile: false,
   base: "./",
   plugins: [
@@ -24,11 +38,13 @@ const files = [
   "../web/infer.mjs",
   "../web/detection.mjs",
   "../samples/ljubljana.mp4",
+  "../samples/ljubljana.jpg",
+  "../samples/annotated.mp4",
+  "../samples/annotated.jpg",
   "../models/yolov8n.onnx",
   "../NOTICE.txt",
   "../LICENSE",
 ];
-const ort = "../web/node_modules/onnxruntime-web/dist/";
 for (const name of [
   "ort.wasm.min.mjs",
   "ort-wasm-simd-threaded.mjs",

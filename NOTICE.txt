@@ -12,7 +12,8 @@ Traffic on a cobbled street - soundscape, Sounds of Changes, 2019
 https://commons.wikimedia.org/wiki/File:Traffic_on_a_cobbled_street_-_soundscape.webm
 CC BY 3.0 https://creativecommons.org/licenses/by/3.0/
 Excerpt from 3.7 s, 10 seconds, muted and converted to 960x540 at 15 fps.
-Screenshots add the interface and detection overlays.
+Screenshots add the interface and detection overlays. The precomputed MP4
+and its poster include annotations from the local 416 px detector run.
 
 Third-party components retain their respective terms below.
 
