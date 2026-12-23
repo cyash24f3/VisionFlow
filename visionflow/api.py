@@ -1,0 +1,234 @@
+import json
+import logging
+import os
+import shutil
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import asynccontextmanager
+from pathlib import Path
+from threading import Lock
+from uuid import uuid4
+
+import cv2
+from fastapi import Body, FastAPI, Form, HTTPException, Request, Response, UploadFile
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import ValidationError
+
+from . import ROOT, video
+from .detector import Config, Detector
+from .history import History
+from .pipeline import process
+from .score import Review, evaluate, read_labels
+
+
+def create_app(root: Path, factory=Detector):
+    history = History(root)
+    busy = Lock()
+    engine = None
+
+    @asynccontextmanager
+    async def lifespan(app):
+        nonlocal engine
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            app.state.pool = pool
+            try:
+                history.setup()
+                engine = factory()
+            except Exception as exc:
+                logging.error(
+                    "Startup failed (%s). Check storage and run setup.", type(exc).__name__
+                )
+            yield
+        engine = None
+
+    app = FastAPI(title="VisionFlow", lifespan=lifespan)
+
+    def available():
+        if engine is None or not history.db.is_file() or not os.access(root, os.W_OK):
+            return False
+        try:
+            history.execute("SELECT id FROM runs LIMIT 1")
+            return True
+        except Exception:
+            return False
+
+    @app.get("/health")
+    def health():
+        ok = available()
+        return JSONResponse(
+            {"service": "visionflow", "status": "ok" if ok else "unavailable"},
+            status_code=200 if ok else 503,
+        )
+
+    @app.middleware("http")
+    async def guard(request: Request, call_next):
+        if (
+            request.method in ("POST", "DELETE")
+            and request.headers.get("sec-fetch-site") == "cross-site"
+        ):
+            return JSONResponse({"detail": "Use the local app."}, 403)
+        if request.method == "POST":
+            length = request.headers.get("content-length", "")
+            if not length.isdigit() or "transfer-encoding" in request.headers:
+                return JSONResponse({"detail": "A known upload size is required."}, 411)
+            if request.url.path.endswith(("/score", "/labels/parse")) and int(length) > 131072:
+                return JSONResponse({"detail": "Review exceeds 128 KiB."}, 413)
+            if int(length) > video.MAX_BYTES + 65536:
+                return JSONResponse({"detail": "Video exceeds 50 MiB."}, 413)
+        return await call_next(request)
+
+    def work(key, path, config):
+        try:
+            process(
+                path, path.parent, config, engine, lambda done, total: history.progress(key, done)
+            )
+            path.unlink(missing_ok=True)
+            history.finish(key)
+        except Exception as exc:
+            shutil.rmtree(path.parent, ignore_errors=True)
+            message = (
+                str(exc)
+                if isinstance(exc, video.InvalidVideo)
+                else ("Processing failed. Check local storage or try a shorter H.264 clip.")
+            )
+            history.finish(key, message)
+        finally:
+            busy.release()
+
+    @app.post("/api/runs", status_code=202)
+    def submit(
+        file: UploadFile, settings: str = Form("{}", description="JSON encoded analysis settings")
+    ):
+        if not available():
+            raise HTTPException(503, "Run setup and restart VisionFlow to load the detector.")
+        try:
+            config = Config.model_validate_json(settings)
+        except ValidationError:
+            raise HTTPException(422, "Check line, band, size, classes and confidence.") from None
+        if file.size and file.size > video.MAX_BYTES:
+            raise HTTPException(413, "Video exceeds 50 MiB.")
+        if not busy.acquire(blocking=False):
+            raise HTTPException(409, "Another video is processing. Check run history and retry.")
+        key = uuid4().hex
+        folder = root / key
+        path = folder / "source.video"
+        dispatched = False
+        try:
+            folder.mkdir()
+            with path.open("wb") as stream:
+                shutil.copyfileobj(file.file, stream)
+            source = video.probe(path)
+            history.add(key, Path(file.filename or "Video").name[:100], source.frames, config)
+            app.state.pool.submit(work, key, path, config)
+            dispatched = True
+            return {"id": key, "status": "processing"}
+        except (video.InvalidVideo, cv2.error) as exc:
+            raise HTTPException(
+                422, str(exc) if isinstance(exc, video.InvalidVideo) else "Unreadable video."
+            ) from exc
+        finally:
+            if not dispatched:
+                shutil.rmtree(folder, ignore_errors=True)
+                busy.release()
+
+    @app.get("/api/runs")
+    def runs():
+        rows = history.all()
+        for row in rows:
+            row["settings"] = json.loads(row["settings"])
+        return rows
+
+    @app.get("/api/runs/{key}")
+    def get(key: str):
+        row = history.get(key)
+        if not row:
+            raise HTTPException(404, "Run not found.")
+        return row
+
+    @app.delete("/api/runs/{key}", status_code=204)
+    def delete(key: str):
+        if get(key)["status"] == "processing":
+            raise HTTPException(409, "Wait for this run to finish.")
+        history.remove(key)
+
+    def result(key):
+        row = get(key)
+        if row["status"] != "complete":
+            raise HTTPException(409, "Run has no completed results.")
+        return row["metrics"]
+
+    @app.post("/api/labels/parse")
+    def parse_csv(content: str = Body(media_type="text/csv", max_length=65536)):
+        """Validate a UTF-8 annotation CSV. Nothing is persisted."""
+        try:
+            return read_labels(content)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+
+    @app.post("/api/runs/{key}/score")
+    def compare(key: str, review: Review):
+        """Score a completed run against an explicitly reviewed original clip."""
+        metrics = result(key)
+        config = metrics["config"]
+        if (
+            metrics["input_sha256"] != review.input_sha256
+            or config["line"] != review.line
+            or config["band"] != review.band
+            or set(config["classes"]) != set(review.classes)
+        ):
+            raise HTTPException(
+                409, "Use the same original video, line, band and classes as this run."
+            )
+        labels = [label.model_dump(by_alias=True) for label in review.labels]
+        events = json.loads((root / key / "events.json").read_text())
+        try:
+            return {"run_id": key, **evaluate(metrics, events, labels, reviewed_empty=True)}
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+
+    @app.get("/api/runs/{key}/events")
+    def events(key: str):
+        result(key)
+        return FileResponse(root / key / "events.json", filename="events.json")
+
+    @app.get("/api/runs/{key}/metrics")
+    def metrics(key: str):
+        result(key)
+        return FileResponse(root / key / "metrics.json", filename="metrics.json")
+
+    @app.get("/api/runs/{key}/video")
+    def playback(key: str):
+        return FileResponse(root / key / result(key)["output"])
+
+    @app.get("/api/runs/{key}/frames/{index}")
+    def frame(key: str, index: int):
+        metrics = result(key)
+        if not 0 <= index < metrics["frames_processed"]:
+            raise HTTPException(404, "Frame not found.")
+        cap = cv2.VideoCapture(str(root / key / metrics["output"]))
+        try:
+            cap.set(cv2.CAP_PROP_POS_FRAMES, index)
+            ok, image = cap.read()
+            if not ok:
+                raise HTTPException(422, "Frame unavailable.")
+            return Response(cv2.imencode(".jpg", image)[1].tobytes(), media_type="image/jpeg")
+        finally:
+            cap.release()
+
+    @app.get("/sample.mp4")
+    def sample():
+        return FileResponse(ROOT / "samples/ljubljana.mp4")
+
+    dist = ROOT / "ui/dist"
+    if (dist / "index.html").is_file():
+        app.mount("/", StaticFiles(directory=dist, html=True))
+    else:
+
+        @app.get("/")
+        def unbuilt():
+            return {"message": "Run npm run build in ui and restart. API docs at /docs."}
+
+    return app
+
+
+app = create_app(Path(os.getenv("VISIONFLOW_DATA", "data")))

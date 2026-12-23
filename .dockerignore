@@ -1,0 +1,12 @@
+*
+!ui
+!ui/**
+ui/dist
+ui/node_modules
+!pyproject.toml
+!uv.lock
+!samples
+!samples/ljubljana.mp4
+!visionflow
+!visionflow/**
+**/__pycache__

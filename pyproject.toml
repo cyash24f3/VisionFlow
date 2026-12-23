@@ -1,0 +1,32 @@
+[project]
+name = "visionflow"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = ["fastapi>=0.115", "uvicorn>=0.34", "python-multipart>=0.0.20", "opencv-python>=4.10", "numpy>=2", "imageio-ffmpeg>=0.6"]
+
+[project.optional-dependencies]
+model = ["ultralytics>=8.3,<9", "torch>=2.6", "torchvision"]
+onnx = ["onnx>=1.17,<2", "onnxruntime>=1.20,<2"]
+
+[dependency-groups]
+dev = ["ruff", "pytest", "httpx2"]
+
+[tool.uv.sources]
+torch = [{ index = "cpu", marker = "sys_platform == 'linux'" }]
+torchvision = [{ index = "cpu", marker = "sys_platform == 'linux'" }]
+
+[[tool.uv.index]]
+name = "cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E4","E7","E9","F","I","UP","B","SIM"]
+ignore = ["B008"]
+
+[tool.pytest.ini_options]
+markers = ["model: runs real YOLO weights locally"]
+testpaths = ["tests"]

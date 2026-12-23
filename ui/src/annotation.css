@@ -1,0 +1,226 @@
+.annotation {
+  padding-bottom: 36px;
+}
+.source {
+  min-width: 0;
+  width: 100%;
+}
+.placement.fixed {
+  pointer-events: none;
+  overflow: hidden;
+}
+.guide {
+  position: absolute;
+  height: 100%;
+  background: #24f9d52e;
+  border-inline: 1px dashed #0d675b;
+  transform: translateX(-50%);
+}
+.annotation .fine {
+  gap: 10px;
+  margin: 18px 3px;
+  color: var(--muted);
+  font-size: 13px;
+  flex-wrap: wrap;
+}
+.fine button,
+.directions button {
+  background: white;
+  border: 1px solid #cdd7e7;
+  border-radius: 7px;
+  color: #354563;
+  font-size: 13px;
+  padding: 8px 12px;
+}
+.directions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin: 11px 0 20px;
+}
+.directions button {
+  padding: 12px 4px;
+}
+.directions button[aria-pressed="true"] {
+  background: #eef3ff;
+  color: var(--blue);
+  border-color: #93b3ff;
+}
+.editor label {
+  display: block;
+  font-weight: 600;
+}
+.annotation select {
+  background: white;
+  color: #253557;
+  border: 1px solid #cdd7e7;
+  padding: 10px 12px;
+  border-radius: 8px;
+  font: inherit;
+  min-width: 0;
+}
+.editor label select {
+  display: block;
+  text-transform: capitalize;
+  margin: 10px 0 20px;
+  font-weight: 480;
+  width: 100%;
+}
+.editor kbd {
+  font: inherit;
+  font-size: 11px;
+  border: 1px solid #ffffffaa;
+  border-radius: 4px;
+  padding: 2px 5px;
+}
+.editor .listHead {
+  border-block: 1px solid var(--line);
+  padding: 0 16px;
+  gap: 8px;
+}
+.editor .link {
+  font-size: 12px;
+  gap: 4px;
+}
+.labels {
+  max-height: 212px;
+  overflow: auto;
+}
+.labels .row {
+  padding: 13px 18px;
+  gap: 15px;
+  border-bottom: 1px solid #e9edf4;
+}
+.labels select {
+  font-size: 13px;
+  text-transform: capitalize;
+  width: 118px;
+  padding: 7px;
+}
+.labels .link {
+  font-variant-numeric: tabular-nums;
+}
+.editor .hint {
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+}
+.editor .empty {
+  font-size: 13px;
+  padding: 28px;
+}
+.compare,
+.compare h2,
+.compare label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.compare {
+  margin: 18px 0 12px;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 22px;
+  flex-wrap: wrap;
+}
+.compare label {
+  margin-top: 12px;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 13px;
+}
+.compare input {
+  accent-color: var(--blue);
+  margin: 0;
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+.compare .primary {
+  width: auto;
+  height: 41px;
+  font-size: 14px;
+}
+.compare select:first-child {
+  width: 228px;
+  max-width: 240px;
+}
+.annotation .small {
+  padding: 0 2px;
+}
+.evaluation .stats {
+  grid-template-columns: repeat(7, 1fr);
+}
+@media (max-width: 1000px) {
+  .evaluation .stats {
+    grid-template-columns: repeat(4, 1fr);
+  }
+  .editor .bar {
+    padding-inline: 14px;
+  }
+  .directions button {
+    font-size: 12px;
+  }
+}
+@media (max-width: 700px) {
+  nav {
+    gap: 16px;
+  }
+  nav button {
+    gap: 5px;
+    font-size: 13px;
+  }
+  .compare {
+    padding: 16px;
+  }
+  .compare .actions {
+    width: 100%;
+  }
+  .compare select:first-child {
+    width: 100%;
+    max-width: none;
+  }
+  .annotation .fine {
+    font-size: 12px;
+    gap: 6px;
+  }
+  .fine button {
+    font-size: 12px;
+    padding: 7px;
+  }
+  .evaluation .stats {
+    grid-template-columns: 1fr 1fr;
+  }
+  .evaluation .bar {
+    height: auto;
+    min-height: 55px;
+    flex-wrap: wrap;
+  }
+  .labels .row {
+    gap: 9px;
+  }
+  .editor .listHead {
+    flex-wrap: wrap;
+    height: auto;
+    min-height: 55px;
+  }
+  .annotation .grid {
+    gap: 6px;
+  }
+}
+@media (max-width: 390px) {
+  nav {
+    gap: 12px;
+  }
+  nav button {
+    font-size: 12px;
+  }
+  .nav nav button svg {
+    display: none;
+  }
+  .fine .push {
+    margin: 0;
+  }
+  .editor .listHead svg {
+    display: none;
+  }
+}

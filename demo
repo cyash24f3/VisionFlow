@@ -1,0 +1,21 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")"
+case "${1:-start}" in
+  setup)
+    uv sync --frozen --extra model --python 3.12
+    .venv/bin/python scripts/weights.py
+    (cd ui && npm ci --no-audit --no-fund && npm run build)
+    ;;
+  start|stop)
+    exec .venv/bin/python scripts/server.py "${1:-start}"
+    ;;
+  test)
+    .venv/bin/ruff check visionflow tests scripts
+    .venv/bin/ruff format --check visionflow tests scripts
+    .venv/bin/python -m pytest -q -m 'not model'
+    (cd ui && npm run lint && npm run build)
+    .venv/bin/python -m pytest -q -m model
+    ;;
+  *) echo 'Usage: ./demo setup|start|stop|test' >&2; exit 2 ;;
+esac
