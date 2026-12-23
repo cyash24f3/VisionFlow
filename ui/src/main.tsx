@@ -35,6 +35,7 @@ import { Player } from "./Player";
 const server = import.meta.env.MODE === "server";
 const sample = "ljubljana.mp4";
 function App() {
+  const [durable, setDurable] = useState<boolean>();
   const [annotating, setAnnotating] = useState(
     !server && location.hash === "#annotate",
   );
@@ -60,7 +61,12 @@ function App() {
         .catch(() => setHealth("Offline"));
     check();
     // An idle tab should allow the public host to sleep.
-    if (server) return;
+    if (server) {
+      api("/api/storage")
+        .then((info) => setDurable(info.storage === "postgres"))
+        .catch(() => setError("History unavailable. Refresh to reconnect."));
+      return;
+    }
     const id = setInterval(check, 10000);
     return () => clearInterval(id);
   }, []);
@@ -235,11 +241,15 @@ function App() {
                 ? "Review the original clip and mark each crossing before comparing predictions."
                 : history
                   ? server
-                    ? "Your runs expire after 30 minutes. On temporary storage, sleep, restart or redeployment can clear them sooner."
+                    ? durable
+                      ? "Private to this browser. Saved for 24 hours, including across server restarts."
+                      : "Your runs expire after 30 minutes. On temporary storage, sleep, restart or redeployment can clear them sooner."
                     : "The eight most recent runs are stored locally."
                   : metrics
                     ? server
-                      ? "Choose a crossing or download the results before the server sleeps."
+                      ? durable
+                        ? "Review crossings or download results. Saved for 24 hours from submission."
+                        : "Choose a crossing or download the results before the server sleeps."
                       : "Review the annotated video and inspect each crossing."
                     : server
                       ? "Move the line and run YOLOv8n on the server using the 10-second sample."
@@ -452,7 +462,11 @@ function App() {
                 <span>
                   <Clock3 size={15} />
                   {server
-                    ? "Private runs · Up to 30 minutes · May reset on sleep"
+                    ? durable === undefined
+                      ? "Checking run storage…"
+                      : durable
+                        ? "Private runs · Saved for 24 hours"
+                        : "Private runs · Up to 30 minutes · May reset on sleep"
                     : "Up to 30 seconds · 50 MiB · 1080p"}
                 </span>
                 <span>

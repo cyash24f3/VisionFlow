@@ -4,7 +4,7 @@
 
 Select **Run server analysis** to process the sample on the server, play the annotated video and download the events and metrics as JSON.
 
-Render Free sleeps after 15 idle minutes. Allow about a minute to wake up. SQLite data resets on sleep, restart or redeployment.
+Render Free sleeps after 15 idle minutes. Allow about a minute to wake up. Check the storage note in the app. SQLite on temporary disk resets on sleep, restart or redeployment. [PostgreSQL mode](deploy/README.md#durable-postgresql-mode) keeps private results for 24 hours.
 
 **[Live browser demo](https://cyash24f3.github.io/VisionFlow/)** · No account required · Select **View Sample Results** for immediate access to the annotated demo.
 
@@ -14,7 +14,7 @@ Count people and vehicles crossing a line in short videos. Pick a crossing to se
 
 ## Full-stack Docker edition
 
-[Build and test the public FastAPI service](deploy/README.md) with `Dockerfile.public`. The React player submits fresh jobs to a server-side CPU detector with SQLite history, guest isolation and annotated video playback. The browser demo runs separately on GitHub Pages.
+[Build and test the public FastAPI service](deploy/README.md) with `Dockerfile.public`. The React player submits fresh jobs to a server-side CPU detector with private run history, guest isolation and annotated video playback. The browser demo runs separately on GitHub Pages.
 
 ## Browser edition
 

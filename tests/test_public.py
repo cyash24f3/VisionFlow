@@ -73,3 +73,18 @@ def test_demo_only(tmp_path, monkeypatch):
             assert client.get(path).status_code == 404
         (dist / "index.html").unlink()
         assert client.get("/health").status_code == 503
+
+
+def test_storage_configuration_requires_matching_mode_and_secret(tmp_path, monkeypatch):
+    monkeypatch.delenv("VISIONFLOW_DATABASE_URL", raising=False)
+    monkeypatch.setenv("VISIONFLOW_STORAGE", "postgres")
+    with pytest.raises(public.StorageError):
+        public.configured_store(tmp_path)
+    monkeypatch.setenv("VISIONFLOW_STORAGE", "sqlite")
+    monkeypatch.setenv("VISIONFLOW_DATABASE_URL", "invalid")
+    with pytest.raises(public.StorageError):
+        public.configured_store(tmp_path)
+    monkeypatch.setenv("VISIONFLOW_STORAGE", "unknown")
+    with pytest.raises(public.StorageError):
+        public.configured_store(tmp_path)
+    assert not list(tmp_path.iterdir())

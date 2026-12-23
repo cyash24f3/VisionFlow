@@ -26,6 +26,7 @@ from .cpu import CpuDetector
 from .detector import Config
 from .history import History
 from .pipeline import process
+from .postgres import PostgresHistory, StorageError
 
 SAMPLE = ROOT / "samples/ljubljana.mp4"
 SAMPLE_HASH = "58768111f85379222aa4fa5c731c5f6a05b317f868f3606b2b8e470fe145a828"
@@ -40,6 +41,17 @@ def cutoff():
 
 
 class GuestHistory(History):
+    durable = False
+
+    def records(self, guest):
+        return [self.owned(guest, row["id"]) for row in self.mine(guest)]
+
+    def artifact(self, guest, key, filename):
+        row = self.owned(guest, key)
+        if row["status"] != "complete":
+            raise HTTPException(409, "No completed results.")
+        return self.root / key / (filename or row["metrics"]["output"])
+
     def setup(self):
         super().setup()
         if "guest" not in {c["name"] for c in self.execute("PRAGMA table_info(runs)")}:
@@ -99,8 +111,19 @@ def visitor(request):
     return None
 
 
+def configured_store(root):
+    mode = os.getenv("VISIONFLOW_STORAGE", "sqlite")
+    url = os.getenv("VISIONFLOW_DATABASE_URL")
+    if mode == "postgres" and url:
+        return PostgresHistory(root, url)
+    if mode == "sqlite" and url is None:
+        return GuestHistory(root)
+    raise StorageError("Check storage mode and database configuration")
+
+
 def create_public(root, factory=CpuDetector):
-    store = GuestHistory(root)
+    store = configured_store(root)
+    boot = uuid4().hex
     busy = Lock()
     decoding = Lock()
 
@@ -131,15 +154,32 @@ def create_public(root, factory=CpuDetector):
 
     app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 
+    @app.exception_handler(StorageError)
+    async def unavailable(request: Request, exc):
+        log.error("request=%s history unavailable", request.state.rid)
+        return JSONResponse({"detail": "History temporarily unavailable. Retry shortly."}, 503)
+
+    @app.get("/api/storage")
+    def storage():
+        if store.durable:
+            store.probe()
+        return {
+            "storage": "postgres" if store.durable else "sqlite",
+            "retention_minutes": 1440 if store.durable else 30,
+            "instance": boot,
+        }
+
     def ready():
         try:
             return bool(
                 app.state.detector
-                and store.db.is_file()
                 and os.access(root, os.W_OK)
                 and SAMPLE.is_file()
                 and (DIST / "index.html").is_file()
-                and store.execute("SELECT count(*) AS total FROM runs")
+                and (
+                    store.durable
+                    or (store.db.is_file() and store.execute("SELECT count(*) AS total FROM runs"))
+                )
             )
         except Exception:
             return False
@@ -181,13 +221,16 @@ def create_public(root, factory=CpuDetector):
         start = monotonic()
         rid = request.state.rid = uuid4().hex
         response = await dispatch(request, call_next)
-        if (
-            request.method == "GET"
-            and request.url.path in {"/", "/api/runs"}
-            and not visitor(request)
-        ):
+        opening = request.method == "GET" and request.url.path in {"/", "/api/runs"}
+        refresh = store.durable and response.status_code == 202
+        if (opening and not visitor(request)) or refresh:
             response.set_cookie(
-                COOKIE, secrets.token_hex(32), httponly=True, secure=True, samesite="strict"
+                COOKIE,
+                request.cookies[COOKIE] if refresh else secrets.token_hex(32),
+                httponly=True,
+                secure=True,
+                samesite="strict",
+                max_age=86400 if store.durable else None,
             )
         response.headers.update(
             {
@@ -230,7 +273,8 @@ def create_public(root, factory=CpuDetector):
             )
         except Exception as exc:
             shutil.rmtree(root / key, ignore_errors=True)
-            store.finish(key, "Server processing failed. Please try again.")
+            with suppress(StorageError):
+                store.finish(key, "Server processing failed. Please try again.")
             log.error("request=%s run=%s failed=%s", rid, key, type(exc).__name__)
         finally:
             busy.release()
@@ -253,41 +297,37 @@ def create_public(root, factory=CpuDetector):
     @app.get("/api/runs")
     def runs(request: Request):
         guest = visitor(request)
-        return [store.owned(guest, row["id"]) for row in store.mine(guest)]
+        return store.records(guest)
 
     @app.get("/api/runs/{key}")
     def get(request: Request, key: str):
         return store.owned(visitor(request), key)
 
-    def result(request, key):
-        row = get(request, key)
-        if row["status"] != "complete":
-            raise HTTPException(409, "No completed results.")
-        return row["metrics"]
-
     @app.get("/api/runs/{key}/events")
     def events(request: Request, key: str):
-        result(request, key)
-        return FileResponse(root / key / "events.json", filename="events.json")
+        return FileResponse(
+            store.artifact(visitor(request), key, "events.json"), filename="events.json"
+        )
 
     @app.get("/api/runs/{key}/metrics")
     def metrics(request: Request, key: str):
-        result(request, key)
-        return FileResponse(root / key / "metrics.json", filename="metrics.json")
+        return FileResponse(
+            store.artifact(visitor(request), key, "metrics.json"), filename="metrics.json"
+        )
 
     @app.get("/api/runs/{key}/video")
     def playback(request: Request, key: str):
-        return FileResponse(root / key / result(request, key)["output"])
+        return FileResponse(store.artifact(visitor(request), key, None))
 
     @app.get("/api/runs/{key}/frames/{index}")
     def frame(request: Request, key: str, index: int):
-        metrics = result(request, key)
-        if not 0 <= index < metrics["frames_processed"]:
+        output = store.artifact(visitor(request), key, None)
+        if not 0 <= index < app.state.frames:
             raise HTTPException(404, "Frame not found.")
         if not decoding.acquire(blocking=False):
             raise HTTPException(429, "Decoder busy.")
         try:
-            cap = cv2.VideoCapture(str(root / key / metrics["output"]))
+            cap = cv2.VideoCapture(str(output))
             try:
                 cap.set(cv2.CAP_PROP_POS_FRAMES, index)
                 ok, image = cap.read()

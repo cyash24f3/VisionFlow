@@ -34,3 +34,5 @@ jobs:
         run: docker build -f Dockerfile.public -t visionflow:server .
       - name: Start, analyze two lines and restore the SQLite volume
         run: python scripts/container_check.py visionflow:server
+      - name: Recover Postgres records and artifacts with a new empty app disk
+        run: python scripts/postgres_check.py visionflow:server
