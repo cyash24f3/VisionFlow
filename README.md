@@ -12,6 +12,10 @@ Count people and vehicles crossing a line in short videos. Pick a crossing to se
 
 ![VisionFlow showing a precomputed car crossing in Ljubljana](docs/crossing.png)
 
+## Crossing report
+
+Select **Report** beside Crossing events to check event totals, unique track IDs and both travel directions against the run metrics. Filter by class or direction, jump to a frame, or export the selected rows as CSV. The checks cover internal consistency. Detector accuracy requires annotated ground truth.
+
 ## Workstation controls
 
 The opening frame shows a recorded event. Amber marks the crossing and teal marks other detections. Drag the line or adjust its slider to configure the next analysis. Changing the settings clears the previous measurements. A result with annotations encoded into its video must be reopened with **Adjust** to drag the line on the source.

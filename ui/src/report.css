@@ -1,0 +1,110 @@
+.panel-title button.report-open {
+  width: auto;
+  margin: 0;
+  color: var(--green);
+  font-size: 12px;
+  padding: 5px 6px;
+  background: #53e3c212;
+}
+.panel-title button.report-open:hover {
+  background: #53e3c229;
+}
+dialog.vf-report {
+  width: 600px;
+  font-size: 14px;
+  font-weight: 400;
+  white-space: normal;
+}
+.vf-content {
+  padding: 18px;
+}
+.vf-content small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.vf-checks {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  background: var(--lift);
+  border-radius: 6px;
+  margin: 12px 0;
+}
+.vf-checks > div {
+  padding: 12px;
+}
+.vf-checks strong {
+  display: block;
+  font: 500 24px var(--mono);
+  margin-top: 5px;
+}
+.vf-ok {
+  color: var(--green);
+  font-size: 13px;
+}
+.vf-content .vf-warn {
+  color: var(--amber);
+}
+.vf-filters {
+  display: flex;
+  gap: 8px;
+  margin: 20px 0 10px;
+  flex-wrap: wrap;
+}
+.vf-filters select,
+.vf-report .vf-filters button {
+  width: auto;
+  background: var(--lift);
+  padding: 8px;
+  font-size: 13px;
+  border: 1px solid var(--edge);
+  border-radius: 5px;
+}
+.vf-report .vf-filters button {
+  margin: 0 0 0 auto;
+  color: var(--green);
+}
+.vf-report .vf-filters button:disabled {
+  opacity: 0.5;
+}
+.vf-log {
+  max-height: 36vh;
+  overflow: auto;
+  margin-top: 10px;
+}
+.vf-report .vf-log button {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 1fr 1.25fr 0.4fr 0.8fr;
+  padding: 12px 4px;
+  margin: 0;
+  border-top: 1px solid var(--edge);
+  color: var(--ink);
+  font: 13px var(--mono);
+  text-align: left;
+}
+.vf-log button:hover {
+  background: var(--lift);
+}
+.vf-log button span:last-child {
+  text-align: right;
+}
+@media (max-width: 540px) {
+  .vf-checks {
+    grid-template-columns: 1fr 1fr;
+  }
+  .vf-report .vf-filters button {
+    margin: 0;
+  }
+  .vf-content {
+    padding: 12px;
+  }
+  .vf-report .vf-log button {
+    font-size: 11px;
+  }
+}
+@media (max-width: 370px) {
+  .results > .panel-title {
+    gap: 5px;
+    padding: 0 8px;
+  }
+}

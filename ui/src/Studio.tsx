@@ -43,6 +43,7 @@ import "@fontsource/ibm-plex-sans/latin-600.css";
 import "@fontsource/ibm-plex-mono/latin-400.css";
 import "@fontsource/ibm-plex-mono/latin-500.css";
 import "./studio.css";
+import { Report } from "./Report";
 const repo = "https://github.com/cyash24f3/VisionFlow";
 function SymbolMark() {
   return (
@@ -344,6 +345,7 @@ function EventLog({
         <h2>{result ? "Crossing events" : "Event log"}</h2>
         <span className="count">{events.length}</span>
         <span className="grow" />
+        {result && <Report key={result.key} result={result} choose={choose} />}
         {result && (
           <a
             className="json"
