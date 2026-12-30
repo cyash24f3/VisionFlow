@@ -1,3 +1,4 @@
+import { active } from "./jobs";
 import { useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
@@ -295,7 +296,7 @@ export function Annotation({ src, file, config, pending, setPending }: Props) {
       const url = "/api/runs/" + key;
       if (!selected) {
         let run: Run = await api(url);
-        while (run.status === "processing") {
+        while (active(run.status)) {
           setPending("Analyzing " + run.done + " / " + run.total + " frames…");
           await new Promise((resolve) => setTimeout(resolve, 450));
           run = await api(url);

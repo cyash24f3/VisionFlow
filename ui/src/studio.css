@@ -1548,3 +1548,39 @@ dialog dd {
 .connection i.checking {
   background: var(--dim);
 }
+
+.sourcebar .isolate[aria-pressed="true"] {
+  color: var(--amber);
+  background: #352f20;
+  border-color: #685933;
+}
+.sourcebar .isolate[aria-pressed="true"] svg {
+  color: inherit;
+}
+.track-missing {
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  color: #ffe393;
+  background: #15171aeb;
+  padding: 6px 10px;
+  border-radius: 4px;
+  font: 12px var(--mono);
+  pointer-events: none;
+}
+@media (max-width: 550px) {
+  .sourcebar:has(.isolate) .resolution {
+    display: none;
+  }
+}
+.job-actions {
+  display: flex;
+  gap: 18px;
+  margin-top: 6px;
+}
+.history .row .job-action {
+  color: var(--green);
+  padding: 0 10px;
+}

@@ -1,0 +1,45 @@
+name: visionflow-queue
+x-service: &service
+  build:
+    context: .
+    args:
+      EXTRAS: "--extra queue --extra onnx"
+  environment:
+    VISIONFLOW_REDIS_URL: redis://redis:6379/0
+    VISIONFLOW_BUCKET: ${VISIONFLOW_BUCKET:?Use a dedicated private bucket}
+    AWS_ENDPOINT_URL_S3: ${AWS_ENDPOINT_URL_S3:?Set an S3 endpoint reachable from the containers}
+    AWS_DEFAULT_REGION: ${AWS_DEFAULT_REGION:-us-east-1}
+    AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:?Set a bucket-scoped access key}
+    AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:?Set a bucket-scoped secret}
+    VISIONFLOW_SINGLE_ENCODER: "1"
+    OMP_NUM_THREADS: "1"
+    OPENBLAS_NUM_THREADS: "1"
+  depends_on:
+    redis:
+      condition: service_healthy
+  restart: unless-stopped
+services:
+  redis:
+    image: redis:8.10.3-alpine
+    command: [redis-server, --appendonly, "yes"]
+    restart: unless-stopped
+    volumes:
+      - broker:/data
+    healthcheck:
+      test: [CMD, redis-cli, ping]
+      interval: 5s
+      timeout: 3s
+      retries: 6
+  api:
+    <<: *service
+    command: [python, -m, uvicorn, visionflow.cluster:app, --host, 0.0.0.0, --port, "8011"]
+    ports:
+      - "127.0.0.1:${VISIONFLOW_PORT:-8011}:8011"
+  worker:
+    <<: *service
+    volumes:
+      - ./models/yolov8n.onnx:/app/models/yolov8n.onnx:ro
+    command: [celery, -A, "visionflow.queue:celery", worker, --pool=solo, --concurrency=1, --loglevel=INFO]
+    stop_grace_period: 5m
+volumes:
+  broker:

@@ -4,9 +4,21 @@ Count people and vehicles crossing a line in video. Move the line, run the detec
 
 [Server demo](https://cyash24f3-visionflow.onrender.com/) · [Browser demo](https://cyash24f3.github.io/VisionFlow/) · [Docker and PostgreSQL](deploy/README.md)
 
-The server processes the sample clip and keeps private runs for 24 hours. The browser edition runs locally with ONNX Runtime Web. Open **Report** to check event totals against the run metrics and export filtered rows as CSV. Measuring detection accuracy requires separate ground-truth labels.
+The server processes the sample clip and keeps private runs for 24 hours. The browser edition runs locally with ONNX Runtime Web. Open **Report** to check event totals against the run metrics and export filtered rows as CSV. Choose **Isolate** on a sample or browser crossing to follow one ID as you step through the clip. Its trail breaks when detections disappear.
 
 ![Crossing review](docs/crossing.png)
+
+## Measured results
+
+Open **Benchmarks** for the recorded experiments and downloadable JSON. These results are separate from the video currently in the player.
+
+| Experiment | Result |
+| --- | --- |
+| [MOT17 pedestrians](docs/mot17.md) | 750 frames, 19,581 labelled boxes. At 416 px, YOLOv8n reached 93.9% precision, 27.8% recall and 42.9% F1. At 640 px F1 rose to 52.5%. |
+| [Tracking and counting](docs/mot17.md#tracking-and-counting) | The default tracker matched 13 of 22 crossings. On identical low-threshold detections, VisionFlow, ByteTrack and BoT-SORT scored 39.4%, 40.6% and 40.7% IDF1. |
+| [Concurrent video jobs](docs/queue.md#concurrent-workload) | 45 uploads across three rounds. Two Celery workers handled two simultaneous videos at a median 41.3 combined frames/s. With eight clients the median wait reached 11.7 s. |
+
+The pedestrian study uses three labelled training sequences. The [protocol](docs/mot17.md#protocol) covers occlusion, crowds, simulated dim light, YOLOv8n versus YOLOv8s and FP32, FP16 and INT8 graph formats. The [queue edition](docs/queue.md) uses Redis, private S3-compatible storage and WebSocket progress. It supports background work, cancellation and retries in a trusted workspace.
 
 ## Run locally
 

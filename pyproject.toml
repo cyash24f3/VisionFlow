@@ -7,9 +7,19 @@ dependencies = ["fastapi>=0.115", "uvicorn>=0.34", "python-multipart>=0.0.20", "
 [project.optional-dependencies]
 model = ["ultralytics>=8.3,<9", "torch>=2.6", "torchvision"]
 onnx = ["onnx>=1.17,<2", "onnxruntime>=1.20,<2"]
+queue = [
+    "boto3>=1.35,<2",
+    "celery[redis]>=5.5,<6",
+    "websockets>=14,<17",
+]
 
 [dependency-groups]
-dev = ["ruff", "pytest", "httpx2"]
+dev = [
+    "ruff",
+    "pytest",
+    "httpx2",
+    "lap>=0.5.12",
+]
 
 [tool.uv.sources]
 torch = [{ index = "cpu", marker = "sys_platform == 'linux'" }]

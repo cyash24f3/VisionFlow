@@ -5,6 +5,7 @@ import shutil
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from threading import Lock
 from uuid import uuid4
 
@@ -21,14 +22,17 @@ from .pipeline import process
 from .score import Review, evaluate, read_labels
 
 
-def create_app(root: Path, factory=Detector):
-    history = History(root)
+def create_app(root: Path, factory=Detector, *, queue=None):
+    history = queue or History(root)
     busy = Lock()
     engine = None
 
     @asynccontextmanager
     async def lifespan(app):
         nonlocal engine
+        if queue:
+            yield
+            return
         with ThreadPoolExecutor(max_workers=1) as pool:
             app.state.pool = pool
             try:
@@ -44,6 +48,11 @@ def create_app(root: Path, factory=Detector):
     app = FastAPI(title="VisionFlow", lifespan=lifespan)
 
     def available():
+        if queue:
+            try:
+                return queue.ready()
+            except Exception:
+                return False
         if engine is None or not history.db.is_file() or not os.access(root, os.W_OK):
             return False
         try:
@@ -56,7 +65,11 @@ def create_app(root: Path, factory=Detector):
     def health():
         ok = available()
         return JSONResponse(
-            {"service": "visionflow", "status": "ok" if ok else "unavailable"},
+            {
+                "service": "visionflow",
+                "status": "ok" if ok else "unavailable",
+                **({"queue": True} if queue else {}),
+            },
             status_code=200 if ok else 503,
         )
 
@@ -107,6 +120,22 @@ def create_app(root: Path, factory=Detector):
             raise HTTPException(422, "Check line, band, size, classes and confidence.") from None
         if file.size and file.size > video.MAX_BYTES:
             raise HTTPException(413, "Video exceeds 50 MiB.")
+        if queue:
+            with TemporaryDirectory(prefix="visionflow-upload-") as tmp:
+                path = Path(tmp) / "source"
+                with path.open("wb") as stream:
+                    shutil.copyfileobj(file.file, stream)
+                try:
+                    source = video.probe(path)
+                except (video.InvalidVideo, cv2.error) as exc:
+                    raise HTTPException(422, "Unreadable video or outside clip limits.") from exc
+                return queue.submit(
+                    uuid4().hex,
+                    Path(file.filename or "Video").name[:100],
+                    path,
+                    source.frames,
+                    config,
+                )
         if not busy.acquire(blocking=False):
             raise HTTPException(409, "Another video is processing. Check run history and retry.")
         key = uuid4().hex
@@ -133,6 +162,8 @@ def create_app(root: Path, factory=Detector):
 
     @app.get("/api/runs")
     def runs():
+        if queue:
+            return queue.all()
         rows = history.all()
         for row in rows:
             row["settings"] = json.loads(row["settings"])
@@ -147,7 +178,7 @@ def create_app(root: Path, factory=Detector):
 
     @app.delete("/api/runs/{key}", status_code=204)
     def delete(key: str):
-        if get(key)["status"] == "processing":
+        if get(key)["status"] in ("queued", "retrying", "processing"):
             raise HTTPException(409, "Wait for this run to finish.")
         history.remove(key)
 
@@ -180,7 +211,11 @@ def create_app(root: Path, factory=Detector):
                 409, "Use the same original video, line, band and classes as this run."
             )
         labels = [label.model_dump(by_alias=True) for label in review.labels]
-        events = json.loads((root / key / "events.json").read_text())
+        events = (
+            queue.json_file(key, "events.json")
+            if queue
+            else json.loads((root / key / "events.json").read_text())
+        )
         try:
             return {"run_id": key, **evaluate(metrics, events, labels, reviewed_empty=True)}
         except ValueError as exc:
@@ -189,15 +224,21 @@ def create_app(root: Path, factory=Detector):
     @app.get("/api/runs/{key}/events")
     def events(key: str):
         result(key)
+        if queue:
+            return queue.json_file(key, "events.json")
         return FileResponse(root / key / "events.json", filename="events.json")
 
     @app.get("/api/runs/{key}/metrics")
     def metrics(key: str):
+        if queue:
+            return result(key)
         result(key)
         return FileResponse(root / key / "metrics.json", filename="metrics.json")
 
     @app.get("/api/runs/{key}/video")
-    def playback(key: str):
+    def playback(key: str, request: Request):
+        if queue:
+            return queue.playback(key, result(key)["output"], request.headers.get("range"))
         return FileResponse(root / key / result(key)["output"])
 
     @app.get("/api/runs/{key}/frames/{index}")
@@ -205,7 +246,15 @@ def create_app(root: Path, factory=Detector):
         metrics = result(key)
         if not 0 <= index < metrics["frames_processed"]:
             raise HTTPException(404, "Frame not found.")
-        cap = cv2.VideoCapture(str(root / key / metrics["output"]))
+        if queue:
+            with TemporaryDirectory() as tmp:
+                path = Path(tmp) / metrics["output"]
+                queue.download(key, path)
+                return extract(path, index)
+        return extract(root / key / metrics["output"], index)
+
+    def extract(path, index):
+        cap = cv2.VideoCapture(str(path))
         try:
             cap.set(cv2.CAP_PROP_POS_FRAMES, index)
             ok, image = cap.read()
@@ -218,6 +267,9 @@ def create_app(root: Path, factory=Detector):
     @app.get("/sample.mp4")
     def sample():
         return FileResponse(ROOT / "samples/ljubljana.mp4")
+
+    if queue:
+        queue.install(app)
 
     dist = ROOT / "ui/dist"
     if (dist / "index.html").is_file():

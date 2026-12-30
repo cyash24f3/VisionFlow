@@ -3,20 +3,18 @@ import { createRoot } from "react-dom/client";
 import { X, ChevronRight, Trash2, History, Video } from "lucide-react";
 import annotated from "./sample/annotated.mp4?url";
 import { Studio } from "./Studio";
+import { active, monitor } from "./jobs";
 import { Annotation } from "./Annotation";
-import {
-  api,
-  createRun,
-  defaults,
-  type Run,
-  type Item,
-  type Config,
-} from "./types";
+import { api, createRun, defaults, type Item, type Config } from "./types";
 import { sampleReview, type Review } from "./analysis";
 import type { Stage } from "./engine";
 
 const server = import.meta.env.MODE === "server";
 function App() {
+  const [queue, setQueue] = useState(false);
+  const [watching, setWatching] = useState("");
+  const watch = useRef<AbortController | null>(null);
+  useEffect(() => () => watch.current?.abort(), []);
   const [durable, setDurable] = useState<boolean>();
   const [annotating, setAnnotating] = useState(
     !server && location.hash === "#annotate",
@@ -39,7 +37,10 @@ function App() {
   useEffect(() => {
     const check = () =>
       api("/health")
-        .then(() => setHealth("System online"))
+        .then((info) => {
+          setQueue(!!info.queue);
+          setHealth(info.queue ? "Queue online" : "System online");
+        })
         .catch(() => setHealth("Offline"));
     check();
     if (server) {
@@ -89,32 +90,51 @@ function App() {
     setError("");
     setResult(undefined);
     setProgress({ title: "Opening run", detail: "Reading metadata" });
+    const controller = new AbortController();
+    watch.current?.abort();
+    watch.current = controller;
+    if (queue) setWatching(id);
     try {
-      let data: Run;
       const start = performance.now();
-      do {
-        data = await api("/api/runs/" + id);
-        if (data.status !== "processing") break;
-        const { done, total } = data;
-        const elapsed = (performance.now() - start) / 1000;
-        const finishing = total > 0 && done >= total;
-        setProgress({
-          title: finishing ? "Encoding video" : "Analyzing video",
-          detail:
-            done +
-            " / " +
-            total +
-            " frames · " +
-            (server ? "Server CPU" : "Local CPU"),
-          done,
-          total,
-          eta:
-            !fromHistory && !finishing && done > 1
-              ? ((total - done) * elapsed) / done
-              : undefined,
-        });
-        await new Promise((r) => setTimeout(r, server ? 1000 : 450));
-      } while (true);
+      const data = await monitor(
+        id,
+        queue,
+        server ? 1000 : 450,
+        ({ done, total, status }) => {
+          if (controller.signal.aborted) return;
+          const elapsed = (performance.now() - start) / 1000;
+          const finishing = total > 0 && done >= total;
+          setProgress({
+            title:
+              status === "queued"
+                ? "Waiting for a worker"
+                : status === "retrying"
+                  ? "Retrying analysis"
+                  : finishing
+                    ? "Encoding video"
+                    : "Analyzing video",
+            detail:
+              done +
+              " / " +
+              total +
+              " frames · " +
+              (queue ? "Worker CPU" : server ? "Server CPU" : "Local CPU"),
+            done,
+            total,
+            eta:
+              !queue && !fromHistory && !finishing && done > 1
+                ? ((total - done) * elapsed) / done
+                : undefined,
+          });
+        },
+        controller.signal,
+      );
+      if (controller.signal.aborted) return;
+      setWatching("");
+      if (data.status === "cancelled") {
+        setProgress(undefined);
+        return;
+      }
       setConfig(data.settings);
       if (data.error || !data.metrics)
         throw Error(data.error || "Run unavailable.");
@@ -129,8 +149,16 @@ function App() {
       });
       setProgress(undefined);
     } catch (e) {
-      fail(e);
+      if (!controller.signal.aborted) {
+        setWatching("");
+        fail(e);
+      }
     }
+  }
+  function background() {
+    watch.current?.abort();
+    setWatching("");
+    setProgress(undefined);
   }
   async function run() {
     if (!server && !file && name && name !== "ljubljana.mp4") {
@@ -189,7 +217,9 @@ function App() {
       : durable
         ? "Private runs · Saved for 24 hours"
         : "Private runs · Up to 30 minutes · May reset on sleep"
-    : "Up to 30 seconds · 50 MiB · 1080p";
+    : queue
+      ? "Shared queue · Redis + S3"
+      : "Up to 30 seconds · 50 MiB · 1080p";
   return (
     <>
       {!server && (
@@ -223,6 +253,15 @@ function App() {
         reset={() => reset()}
         saved={() => reset(undefined, true)}
         history={list}
+        background={watching ? background : undefined}
+        cancel={
+          watching
+            ? () =>
+                api("/api/runs/" + watching + "/cancel", {
+                  method: "POST",
+                }).catch((e) => setError(e.message))
+            : undefined
+        }
         edit={() => change(config)}
         upload={server ? undefined : () => input.current?.click()}
         annotate={server ? undefined : () => annotation(true)}
@@ -252,7 +291,9 @@ function App() {
         </div>
         <p>
           {!server
-            ? "Eight most recent runs on this device"
+            ? queue
+              ? "Shared queue · 100 most recent runs"
+              : "Eight most recent runs on this device"
             : durable === undefined
               ? "Checking storage…"
               : durable
@@ -277,13 +318,44 @@ function App() {
                 line
               </span>
               <time>{new Date(row.created).toLocaleString()}</time>
-              <small>{row.status}</small>
+              <small>
+                {row.status}
+                {queue && active(row.status)
+                  ? " · " + row.done + "/" + row.total
+                  : ""}
+              </small>
               <ChevronRight />
             </button>
+            {queue && (row.status === "failed" || active(row.status)) && (
+              <button
+                className="job-action"
+                onClick={async () => {
+                  try {
+                    if (row.status === "failed") {
+                      await api("/api/runs/" + row.id + "/retry", {
+                        method: "POST",
+                      });
+                      setFile(undefined);
+                      await inspect(row.id, true);
+                    } else {
+                      await api("/api/runs/" + row.id + "/cancel", {
+                        method: "POST",
+                      });
+                      await list();
+                    }
+                  } catch (e) {
+                    dialog.current?.close();
+                    fail(e);
+                  }
+                }}
+              >
+                {row.status === "failed" ? "Retry" : "Cancel"}
+              </button>
+            )}
             {!server && (
               <button
                 aria-label={"Delete " + row.name}
-                disabled={row.status === "processing"}
+                disabled={active(row.status)}
                 onClick={async () => {
                   if (confirm("Delete this run and its files?"))
                     try {

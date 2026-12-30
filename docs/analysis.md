@@ -1,5 +1,7 @@
 # Tracking and evaluation
 
+See the [labelled MOT17 experiment](mot17.md) and [concurrent video workload](queue.md) for independent measurements. This page describes the local single-worker edition and its Ljubljana sample.
+
 ## Label the original clip yourself
 
 Start with [Annotate](http://127.0.0.1:8011/#annotate) before viewing results. This view shows the original video with a fixed reference line and its shaded tolerance band. It never fills in predictions. If you have already seen the demonstration results, use a fresh clip or a second reviewer who has not seen them for a blind evaluation.

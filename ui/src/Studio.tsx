@@ -44,6 +44,7 @@ import "@fontsource/ibm-plex-mono/latin-400.css";
 import "@fontsource/ibm-plex-mono/latin-500.css";
 import "./studio.css";
 import { Report } from "./Report";
+import { Benchmarks } from "./Benchmarks";
 const repo = "https://github.com/cyash24f3/VisionFlow";
 function SymbolMark() {
   return (
@@ -63,6 +64,7 @@ function Inspector({
   mode,
   progress,
   cancel,
+  background,
   edit,
   result,
 }: Workspace) {
@@ -214,7 +216,12 @@ function Inspector({
               About {Math.max(1, Math.ceil(eta))} s left in this stage
             </span>
           )}
-          {cancel && <button onClick={cancel}>Cancel</button>}
+          <div className="job-actions">
+            {background && (
+              <button onClick={background}>Run in background</button>
+            )}
+            {cancel && <button onClick={cancel}>Cancel</button>}
+          </div>
         </div>
       ) : (
         <div className="launch">
@@ -252,7 +259,7 @@ function TrackPlot({
     const [x1, , x2] = detection.box;
     return ((x1 + x2) * 50) / result.metrics.source.width;
   });
-  const last = samples.length - 1;
+  const last = Math.max(1, samples.length - 1);
   const x = (frame: number) => (frame / last) * 300;
   const y = (pct: number) => 4 + (100 - pct) * 0.59;
   const path = samples
@@ -602,6 +609,7 @@ export function Studio(props: Workspace) {
                 <span>Sample Results</span>
               </button>
             )}
+          <Benchmarks pause={() => props.video.current?.pause()} />
           {history && (
             <button
               aria-label="Run history"
