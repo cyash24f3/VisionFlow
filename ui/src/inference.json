@@ -1,0 +1,52 @@
+[
+  {
+    "model": "yolov8n",
+    "size": 416,
+    "calls": 150,
+    "p50_ms": 28.914,
+    "p95_ms": 39.093,
+    "operators": {
+      "Conv / float": 64
+    }
+  },
+  {
+    "model": "yolov8s",
+    "size": 416,
+    "calls": 150,
+    "p50_ms": 58.315,
+    "p95_ms": 86.136,
+    "operators": {
+      "Conv / float": 64
+    }
+  },
+  {
+    "model": "yolov8n-fp16",
+    "size": 416,
+    "calls": 150,
+    "p50_ms": 30.922,
+    "p95_ms": 39.07,
+    "operators": {
+      "Conv / float": 64
+    }
+  },
+  {
+    "model": "yolov8n-int8",
+    "size": 416,
+    "calls": 150,
+    "p50_ms": 25.797,
+    "p95_ms": 35.642,
+    "operators": {
+      "QLinearConv / uint8": 64
+    }
+  },
+  {
+    "model": "yolov8n",
+    "size": 640,
+    "calls": 150,
+    "p50_ms": 65.567,
+    "p95_ms": 88.419,
+    "operators": {
+      "Conv / float": 64
+    }
+  }
+]

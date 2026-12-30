@@ -30,6 +30,9 @@ jobs:
       - run: node --test ui/report.test.mjs
       - run: npm ci --no-audit --no-fund && npm run lint && npm run build && node pages.mjs
         working-directory: ui
+      - name: Check the benchmark UI and track isolation
+        working-directory: ui
+        run: npx playwright install --with-deps chromium && node benchmark-smoke.mjs
       - run: docker build -t visionflow:check .
       - name: Build the public FastAPI container
         run: docker build -f Dockerfile.public -t visionflow:server .

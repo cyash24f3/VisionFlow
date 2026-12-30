@@ -7,6 +7,8 @@ export const classes = [
   "truck",
 ];
 export const defaults = {
+  track_iou: 0.2,
+  max_missing: 5,
   line: 0.5,
   confidence: 0.3,
   size: 416,
@@ -51,8 +53,23 @@ export type Item = {
 };
 export type Run = Item & { metrics?: Metrics };
 export async function api(path: string, options?: RequestInit) {
-  const res = await fetch(path, options);
+  // A sleeping server may respond at the proxy before Uvicorn starts.
+  // Never replay a submission or mutation.
+  const safe = !options?.method || options.method === "GET";
+  let res = await fetch(path, options);
+  for (const delay of [1000, 2000, 4000, 8000, 12000, 15000, 15000]) {
+    if (!safe || ![502, 503, 504].includes(res.status)) break;
+    await new Promise((resolve) => setTimeout(resolve, delay));
+    options?.signal?.throwIfAborted();
+    res = await fetch(path, options);
+  }
   if (!res.ok) {
+    if ([502, 503, 504].includes(res.status))
+      throw Error(
+        safe
+          ? "Server unavailable. Reconnect or use the browser demo."
+          : "Server interrupted. Check run history before trying again.",
+      );
     const detail = (await res.json().catch(() => null))?.detail;
     throw Error(
       typeof detail === "string"

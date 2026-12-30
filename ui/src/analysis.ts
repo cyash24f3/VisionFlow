@@ -72,6 +72,7 @@ export type Workspace = {
   saved: () => void;
   history?: () => void;
   upload?: () => void;
+  background?: () => void;
   cancel?: () => void;
   edit: () => void;
   annotate?: () => void;

@@ -41,13 +41,15 @@ class Track:
 
 
 class Tracker:
-    def __init__(self):
+    def __init__(self, *, track_iou=MIN_IOU, max_missing=MAX_MISSING):
+        self.track_iou = track_iou
+        self.max_missing = max_missing
         self.active: dict[int, Track] = {}
         self.created = 0
 
     def update(self, frame: int, detections: list[Detection]) -> dict[int, Track]:
         self.active = {
-            i: t for i, t in self.active.items() if frame - t.last_seen <= MAX_MISSING + 1
+            i: t for i, t in self.active.items() if frame - t.last_seen <= self.max_missing + 1
         }
         candidates = sorted(
             (-iou(t.detection.box, d.box), i, j)
@@ -58,7 +60,7 @@ class Tracker:
         visible = {}
         taken = set()
         for neg_overlap, i, j in candidates:
-            if -neg_overlap < MIN_IOU:
+            if -neg_overlap < self.track_iou:
                 break
             if i in visible or j in taken:
                 continue

@@ -50,6 +50,11 @@ def test_demo_only(tmp_path, monkeypatch):
         public.create_public(tmp_path / "data", object), base_url="https://testserver"
     ) as client:
         assert client.get("/health").json() == {"service": "visionflow", "status": "ok"}
+        assert (
+            client.get("/health").headers["access-control-allow-origin"]
+            == "https://cyash24f3.github.io"
+        )
+        assert "access-control-allow-origin" not in client.get("/api/storage").headers
         headers = {"X-VisionFlow": "sample"}
         assert client.post("/api/runs", json={}, headers=headers).status_code == 403
         first = client.get("/")

@@ -27,3 +27,11 @@ test("NMS follows winning class, ignores excluded classes and undoes letterbox",
     [[80, 30, 120, 70]],
   );
 });
+test("pedestrian settings keep a lower-overlap track after 12 missed frames", () => {
+  const t = new Tracker({ track_iou: 0.1, max_missing: 12 });
+  const step = (frame, x) =>
+    t.update(frame, [{ label: "person", box: [x, 0, x + 20, 20] }], 18, 0)[0];
+  assert.equal(step(0, 0).id, 1);
+  assert.equal(step(13, 15).direction, "left_to_right");
+  assert.equal(step(27, 15).id, 2);
+});

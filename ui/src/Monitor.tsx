@@ -12,6 +12,7 @@ import {
   Film,
   Repeat2,
   Diamond,
+  Scan,
   Layers,
 } from "lucide-react";
 import { type Box, type Workspace } from "./analysis";
@@ -23,7 +24,14 @@ import first from "./sample/22.webp?inline";
 import last from "./sample/107.webp?inline";
 export const stills: Record<number, string> = { 22: first, 107: last };
 
-function draw(canvas: HTMLCanvasElement, boxes: Box[], sourceWidth: number) {
+function draw(
+  canvas: HTMLCanvasElement,
+  frames: Box[][],
+  frame: number,
+  sourceWidth: number,
+  focus?: number,
+) {
+  const boxes = frames[frame] ?? [];
   const ctx = canvas.getContext("2d")!;
   const compact = canvas.clientWidth < 560;
   const scale = canvas.width / 960;
@@ -31,11 +39,37 @@ function draw(canvas: HTMLCanvasElement, boxes: Box[], sourceWidth: number) {
   ctx.save();
   ctx.scale(scale, scale);
   ctx.font = "500 " + (compact ? 23 : 12) + 'px "IBM Plex Mono", monospace';
+  if (focus !== undefined) {
+    // Keep the gap when association is lost. Never draw a guessed position.
+    const factor = 960 / sourceWidth;
+    let connected = false;
+    ctx.beginPath();
+    for (const detections of frames.slice(Math.max(0, frame - 30), frame + 1)) {
+      const box = detections.find((b) => b.id === focus)?.box;
+      if (!box) {
+        connected = false;
+        continue;
+      }
+      const x = ((box[0] + box[2]) / 2) * factor,
+        y = box[3] * factor;
+      if (connected) ctx.lineTo(x, y);
+      else ctx.moveTo(x, y);
+      connected = true;
+    }
+    ctx.lineJoin = "round";
+    ctx.strokeStyle = "#081211aa";
+    ctx.lineWidth = compact ? 9 : 5;
+    ctx.stroke();
+    ctx.strokeStyle = "#ffda69";
+    ctx.lineWidth = compact ? 5 : 2.5;
+    ctx.stroke();
+  }
   const occupied: number[][] = [];
   for (const b of [...boxes].sort(
     (a, b) =>
       Number(!!b.direction) - Number(!!a.direction) || b.score - a.score,
   )) {
+    if (focus !== undefined && b.id !== focus) continue;
     const [x, y, r, d] = b.box.map((n) => (n * 960) / sourceWidth);
     const color = b.direction ? "#ffd338" : "#54f7d5";
     ctx.strokeStyle = color;
@@ -141,6 +175,14 @@ export function Monitor({
     [loop, setLoop] = useState(false),
     [full, setFull] = useState(false);
   const [show, setShow] = useState(true);
+  const [focus, setFocus] = useState<number>();
+  useEffect(() => setFocus(undefined), [result?.key]);
+  useEffect(() => {
+    if (selected)
+      setFocus((previous) =>
+        previous === undefined ? undefined : selected.track_id,
+      );
+  }, [selected]);
   const [size, setSize] = useState(0);
   const [still, setStill] = useState<number | undefined>(
     result?.kind === "sample" ? result.events[0].frame : undefined,
@@ -170,8 +212,8 @@ export function Monitor({
       : src;
   useEffect(() => {
     if (!canvas.current || !result?.frames) return;
-    draw(canvas.current, result.frames[frame] || [], width);
-  }, [frame, result?.frames, show, width, height, size]);
+    draw(canvas.current, result.frames, frame, width, focus);
+  }, [frame, result?.frames, show, width, height, size, focus]);
   useEffect(() => {
     const resize = new ResizeObserver(([entry]) =>
       setSize(entry.contentRect.width),
@@ -288,12 +330,35 @@ export function Monitor({
           </span>
         )}
         {m && <span className="sourcefps">{fps.toFixed(0)} fps</span>}
+        {result?.frames && (selected || focus !== undefined) && (
+          <button
+            className="isolate"
+            aria-pressed={focus !== undefined}
+            aria-label="Isolate track"
+            title={
+              focus === undefined
+                ? "Isolate the selected track"
+                : "Show all tracks"
+            }
+            onClick={() => {
+              setShow(true);
+              setFocus(focus === undefined ? selected?.track_id : undefined);
+            }}
+          >
+            <Scan />
+            <span>{focus === undefined ? "Isolate" : "Following"}</span> #
+            {focus ?? selected?.track_id}
+          </button>
+        )}
         {!baked && (
           <button
             title={show ? "Hide overlays" : "Show overlays"}
             aria-label="Overlays"
             aria-pressed={show}
-            onClick={() => setShow(!show)}
+            onClick={() => {
+              setShow(!show);
+              setFocus(undefined);
+            }}
           >
             {show ? <Eye /> : <EyeOff />}
             <span>Overlays</span>
@@ -402,6 +467,13 @@ export function Monitor({
                   alt={"Precomputed crossing frame " + still}
                 />
               )}
+              {focus !== undefined &&
+                result?.frames &&
+                !result.frames[frame]?.some((b) => b.id === focus) && (
+                  <span className="track-missing">
+                    Track #{focus} absent from this frame
+                  </span>
+                )}
               {failed && (
                 <div className="media-error">
                   Cannot decode this clip. Try a supported MP4.

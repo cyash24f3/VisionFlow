@@ -12,6 +12,7 @@ Use Node.js 24 with npm and a Git checkout. The reviewed static build uses relat
 cd ui
 npx playwright install chromium
 export APP_URL=http://127.0.0.1:8080/
+node benchmark-smoke.mjs
 node sample-smoke.mjs
 node pages-smoke.mjs
 node engine-smoke.mjs

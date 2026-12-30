@@ -44,6 +44,8 @@ import "@fontsource/ibm-plex-mono/latin-400.css";
 import "@fontsource/ibm-plex-mono/latin-500.css";
 import "./studio.css";
 import { Report } from "./Report";
+import study from "./thresholds.json";
+import { Benchmarks } from "./Benchmarks";
 const repo = "https://github.com/cyash24f3/VisionFlow";
 function SymbolMark() {
   return (
@@ -63,6 +65,7 @@ function Inspector({
   mode,
   progress,
   cancel,
+  background,
   edit,
   result,
 }: Workspace) {
@@ -100,6 +103,16 @@ function Inspector({
             <Box />
             YOLOv8n
           </strong>
+        </div>
+        <div className="setrow preset">
+          <button
+            type="button"
+            title="Person only, 640 px, 10% confidence. Higher recall with more false positives."
+            onClick={() => update({ ...study.selected, classes: ["person"] })}
+          >
+            <ScanLine /> Pedestrian preset
+          </button>
+          <small>Higher recall</small>
         </div>
         {(["confidence", "line"] as const).map((key) => {
           const label =
@@ -166,38 +179,77 @@ function Inspector({
             </small>
           </button>
           {more && (
-            <div>
-              <label>
-                Input size
-                <select
-                  value={c.size}
-                  onChange={(e) => update({ size: +e.target.value })}
-                >
-                  {[320, 416, 640].map((n) => (
-                    <option value={n} key={n}>
-                      {n} px
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                Dead band (± px)
-                <input
-                  type="number"
-                  min={0}
-                  max={80}
-                  value={c.band}
-                  onChange={(e) =>
-                    update({
-                      band: Math.min(
-                        80,
-                        Math.max(0, Math.round(+e.target.value)),
-                      ),
-                    })
-                  }
-                />
-              </label>
-            </div>
+            <>
+              <div>
+                <label>
+                  Input size
+                  <select
+                    value={c.size}
+                    onChange={(e) => update({ size: +e.target.value })}
+                  >
+                    {[320, 416, 640].map((n) => (
+                      <option value={n} key={n}>
+                        {n} px
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Dead band (± px)
+                  <input
+                    type="number"
+                    min={0}
+                    max={80}
+                    value={c.band}
+                    onChange={(e) =>
+                      update({
+                        band: Math.min(
+                          80,
+                          Math.max(0, Math.round(+e.target.value)),
+                        ),
+                      })
+                    }
+                  />
+                </label>
+              </div>
+              <div>
+                <label>
+                  Track IoU
+                  <input
+                    type="number"
+                    min={0.05}
+                    max={0.95}
+                    step={0.05}
+                    value={c.track_iou}
+                    onChange={(e) =>
+                      update({
+                        track_iou: Math.max(
+                          0.05,
+                          Math.min(0.95, +e.target.value),
+                        ),
+                      })
+                    }
+                  />
+                </label>
+                <label>
+                  Missing frames
+                  <input
+                    type="number"
+                    min={0}
+                    max={30}
+                    value={c.max_missing}
+                    onChange={(e) =>
+                      update({
+                        max_missing: Math.max(
+                          0,
+                          Math.min(30, Math.round(+e.target.value)),
+                        ),
+                      })
+                    }
+                  />
+                </label>
+              </div>
+            </>
           )}
         </div>
       </fieldset>
@@ -214,7 +266,12 @@ function Inspector({
               About {Math.max(1, Math.ceil(eta))} s left in this stage
             </span>
           )}
-          {cancel && <button onClick={cancel}>Cancel</button>}
+          <div className="job-actions">
+            {background && (
+              <button onClick={background}>Run in background</button>
+            )}
+            {cancel && <button onClick={cancel}>Cancel</button>}
+          </div>
         </div>
       ) : (
         <div className="launch">
@@ -252,7 +309,7 @@ function TrackPlot({
     const [x1, , x2] = detection.box;
     return ((x1 + x2) * 50) / result.metrics.source.width;
   });
-  const last = samples.length - 1;
+  const last = Math.max(1, samples.length - 1);
   const x = (frame: number) => (frame / last) * 300;
   const y = (pct: number) => 4 + (100 - pct) * 0.59;
   const path = samples
@@ -602,6 +659,7 @@ export function Studio(props: Workspace) {
                 <span>Sample Results</span>
               </button>
             )}
+          <Benchmarks pause={() => props.video.current?.pause()} />
           {history && (
             <button
               aria-label="Run history"
@@ -691,6 +749,7 @@ export function Studio(props: Workspace) {
           </div>
         )}
       </header>
+      {mode === "browser" && <ServerLink />}
       <dialog aria-label="Keyboard shortcuts" ref={help}>
         <div className="panel-title">
           <Keyboard />
@@ -782,6 +841,20 @@ export function Studio(props: Workspace) {
         </main>
       )}
       <footer className="foot">
+        {mode === "browser" && (
+          <a href="#server" onClick={() => window.scrollTo(0, 0)}>
+            Server demo
+          </a>
+        )}
+        {mode === "server" && (
+          <a
+            href="https://cyash24f3.github.io/VisionFlow/"
+            target="_blank"
+            rel="noreferrer"
+          >
+            Browser demo
+          </a>
+        )}
         <span>
           <Cpu />
           {mode === "browser"
@@ -809,6 +882,90 @@ export function Studio(props: Workspace) {
           </a>
         )}
       </footer>
+    </div>
+  );
+}
+
+const renderHost = "https://cyash24f3-visionflow.onrender.com/";
+function ServerLink() {
+  const [visible, setVisible] = useState(location.hash === "#server");
+  const [attempt, retry] = useState(0);
+  const [state, setState] = useState<"waiting" | "ready" | "offline">(
+    "waiting",
+  );
+  useEffect(() => {
+    const sync = () => setVisible(location.hash === "#server");
+    window.addEventListener("hashchange", sync);
+    return () => window.removeEventListener("hashchange", sync);
+  }, []);
+  useEffect(() => {
+    if (!visible) return;
+    setState("waiting");
+    let stopped = false,
+      timer: number;
+    const controller = new AbortController();
+    const deadline = Date.now() + 90000;
+    async function probe() {
+      try {
+        const res = await fetch(renderHost + "health", {
+          cache: "no-store",
+          credentials: "omit",
+          signal: AbortSignal.any([
+            controller.signal,
+            AbortSignal.timeout(8000),
+          ]),
+        });
+        const health = res.ok && (await res.json());
+        if (stopped) return;
+        if (health.service === "visionflow" && health.status === "ok") {
+          setState("ready");
+          return;
+        }
+      } catch {
+        /* The proxy may start before the app is ready. */
+      }
+      if (stopped) return;
+      if (Date.now() >= deadline) setState("offline");
+      else timer = window.setTimeout(probe, 3000);
+    }
+    void probe();
+    return () => {
+      stopped = true;
+      controller.abort();
+      clearTimeout(timer);
+    };
+  }, [visible, attempt]);
+  if (!visible) return null;
+  return (
+    <div className="server-start" role="status">
+      <Cpu />
+      {state === "ready" ? (
+        <>
+          <span>The server is ready. Your local video stays in this tab.</span>
+          <a target="_blank" rel="noreferrer" href={renderHost}>
+            Open server demo ↗
+          </a>
+        </>
+      ) : state === "offline" ? (
+        <>
+          <span>
+            Server unavailable. You can still analyze video in this browser.
+          </span>
+          <button onClick={() => retry(attempt + 1)}>Try again</button>
+        </>
+      ) : (
+        <span>
+          Starting the server. You can analyze video here while it wakes up.
+        </span>
+      )}
+      <button
+        aria-label="Dismiss server status"
+        onClick={() => {
+          location.hash = "";
+        }}
+      >
+        <X />
+      </button>
     </div>
   );
 }

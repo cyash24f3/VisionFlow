@@ -2,11 +2,25 @@
 
 Count people and vehicles crossing a line in video. Move the line, run the detector and select a crossing to inspect the frame, track ID and direction.
 
-[Server demo](https://cyash24f3-visionflow.onrender.com/) · [Browser demo](https://cyash24f3.github.io/VisionFlow/) · [Docker and PostgreSQL](deploy/README.md)
+[Open VisionFlow](https://cyash24f3.github.io/VisionFlow/) · [Start server demo](https://cyash24f3.github.io/VisionFlow/#server) · [Docker and PostgreSQL](deploy/README.md)
 
-The server processes the sample clip and keeps private runs for 24 hours. The browser edition runs locally with ONNX Runtime Web. Open **Report** to check event totals against the run metrics and export filtered rows as CSV. Measuring detection accuracy requires separate ground-truth labels.
+The server launcher checks readiness while you work in the browser. The free server can take about a minute to wake up. It processes the sample clip and keeps private runs for 24 hours. The browser edition runs locally with ONNX Runtime Web. Open **Report** to check event totals against the run metrics and export filtered rows as CSV. Choose **Isolate** on a sample or browser crossing to follow one ID as you step through the clip. Its trail breaks when detections disappear.
 
 ![Crossing review](docs/crossing.png)
+
+## Measured results
+
+Open **Benchmarks** for the recorded experiments and downloadable JSON. These results are separate from the video currently in the player.
+
+| Experiment | Result |
+| --- | --- |
+| [Held-out pedestrians](docs/mot17.md#validation-and-held-out-evaluation) | On 3,141 frames from four unseen MOT17 sequences, the pedestrian preset raised recall from 36.9% to 54.7% and F1 from 52.2% to 60.4%. Precision fell from 89.3% to 67.4% and IDF1 from 38.7% to 38.1%. |
+| [Independent crossing labels](docs/mot17.md#independent-crossing-evaluation) | On 150 published UCSD events the preset matched 88, missed 62 and added 30 extra crossings. Event F1 improved from 52.5% to 65.7% and absolute count error fell from 83 to 32. |
+| [Earlier model comparison](docs/mot17.md) | 750 frames, 19,581 labelled boxes. At 416 px, YOLOv8n reached 93.9% precision, 27.8% recall and 42.9% F1. At 640 px F1 rose to 52.5%. |
+| [Tracking and counting](docs/mot17.md#tracking-and-counting) | The default tracker matched 13 of 22 crossings. On identical low-threshold detections, VisionFlow, ByteTrack and BoT-SORT scored 39.4%, 40.6% and 40.7% IDF1. |
+| [Concurrent video jobs](docs/queue.md#concurrent-workload) | 45 uploads across three rounds. Two Celery workers handled two simultaneous videos at a median 41.3 combined frames/s. With eight clients the median wait reached 11.7 s. |
+
+Use **Pedestrian preset** for person-only analysis with higher recall. We selected it from 60 configurations on three complete MOT17 training videos and evaluated it on the four remaining training videos. It matched 83 of 130 crossings derived from the held-out tracks. The [protocol](docs/mot17.md#protocol) covers occlusion, crowds, simulated dim light, YOLOv8n versus YOLOv8s and FP32, FP16 and INT8 graph formats. The [queue edition](docs/queue.md) uses Redis, private S3-compatible storage and WebSocket progress. It supports background work, cancellation, retries and authenticated per-user history. The published 45-job throughput study predates authentication.
 
 ## Run locally
 

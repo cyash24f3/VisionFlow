@@ -10,13 +10,13 @@ import numpy as np
 
 from . import video
 from .detector import NMS, Config
-from .tracking import MAX_MISSING, MIN_IOU, Tracker
+from .tracking import Tracker
 
 
 def process(path: Path, directory: Path, config: Config, detect, progress=lambda *_: None):
     source = video.probe(path)
     directory.mkdir(parents=True, exist_ok=True)
-    tracker = Tracker()
+    tracker = Tracker(track_iou=config.track_iou, max_missing=config.max_missing)
     events = []
     line = round(source.width * config.line)
     intermediate = directory / "frames.avi"
@@ -105,8 +105,6 @@ def process(path: Path, directory: Path, config: Config, detect, progress=lambda
             **config.model_dump(),
             "line_px": line,
             "nms_iou": NMS,
-            "track_iou": MIN_IOU,
-            "max_missing": MAX_MISSING,
             "max_detections": 100,
         },
         "crossings": len(events),

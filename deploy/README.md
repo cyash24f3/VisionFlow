@@ -2,6 +2,12 @@
 
 This release serves the React player and a Python FastAPI API from a single origin. The server opens the licensed ten-second sample, runs the dynamic YOLOv8n graph using ONNX Runtime CPU, tracks objects and renders the output with OpenCV and FFmpeg. The server supports private PostgreSQL history or a standalone SQLite volume. The [GitHub Pages demo](https://cyash24f3.github.io/VisionFlow/) remains a separate browser edition.
 
+## Public entry point
+
+Use the [server launcher](https://cyash24f3.github.io/VisionFlow/#server) for the hosted sample. The static workstation loads immediately. It probes only the public health route without credentials, checks for a VisionFlow success response and offers the server in another tab. The original video stays in the browser. A transient gateway failure triggers bounded retries. After roughly 90 seconds the launcher offers a manual retry. Closing the banner aborts the probe. Opening the browser edition without the hash makes no server request.
+
+During a cold start the Render router may answer 502 with `x-render-routing: no-deploy` before a process is reachable. Changes inside the app cannot intercept that response at the direct Render URL. Once the workstation loads, read requests retry transient gateway errors. Submissions and deletion are never replayed. Check history before retrying an interrupted submission.
+
 ## Build and verify
 
 From the repository root on a Linux Docker host with BuildKit and Compose v2, use the reviewed commit as the immutable local tag. Keep an existing working tag for rollback. The first build needs access to the pinned base images, npm and PyPI. There are no build secrets or required build arguments. An optional BuildKit context named `wheelhouse` accepts a complete set of Linux wheels for the target CPU and Python 3.12. The installer enforces hashes in both modes.
