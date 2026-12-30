@@ -60,6 +60,10 @@ export function decode(
   return keep;
 }
 export class Tracker {
+  constructor({ track_iou = 0.2, max_missing = 5 } = {}) {
+    this.iouThreshold = track_iou;
+    this.maxMissing = max_missing;
+  }
   active = new Map();
   created = 0;
   update(frame, detections, line, band) {
@@ -67,14 +71,14 @@ export class Tracker {
       visible = new Map(),
       used = new Set();
     for (const [id, t] of this.active) {
-      if (frame - t.last > 6) {
+      if (frame - t.last > this.maxMissing + 1) {
         this.active.delete(id);
         continue;
       }
       detections.forEach((d, j) => {
         if (d.label !== t.label) return;
         const overlap = iou(t.box, d.box);
-        if (overlap >= 0.2) pairs.push({ overlap, id, j });
+        if (overlap >= this.iouThreshold) pairs.push({ overlap, id, j });
       });
     }
     const assign = (id, j) => {
