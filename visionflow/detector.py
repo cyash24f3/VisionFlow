@@ -3,7 +3,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from . import WEIGHTS
-from .tracking import Detection
+from .tracking import MAX_MISSING, MIN_IOU, Detection
 
 Label = Literal["person", "bicycle", "car", "motorcycle", "bus", "truck"]
 CLASSES = {"person": 0, "bicycle": 1, "car": 2, "motorcycle": 3, "bus": 5, "truck": 7}
@@ -12,6 +12,8 @@ NMS = 0.5
 
 class Config(BaseModel):
     model_config = ConfigDict(extra="forbid")
+    track_iou: float = Field(MIN_IOU, ge=0.05, le=0.95)
+    max_missing: int = Field(MAX_MISSING, ge=0, le=30)
     line: float = Field(0.5, ge=0.05, le=0.95)
     band: int = Field(6, ge=0, le=80)
     confidence: float = Field(0.3, ge=0.05, le=0.95)

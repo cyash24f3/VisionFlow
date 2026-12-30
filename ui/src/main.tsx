@@ -135,7 +135,7 @@ function App() {
         setProgress(undefined);
         return;
       }
-      setConfig(data.settings);
+      setConfig({ ...defaults, ...data.settings });
       if (data.error || !data.metrics)
         throw Error(data.error || "Run unavailable.");
       const events = await api("/api/runs/" + id + "/events");
@@ -218,7 +218,7 @@ function App() {
         ? "Private runs · Saved for 24 hours"
         : "Private runs · Up to 30 minutes · May reset on sleep"
     : queue
-      ? "Shared queue · Redis + S3"
+      ? "Private runs · Redis + S3"
       : "Up to 30 seconds · 50 MiB · 1080p";
   return (
     <>

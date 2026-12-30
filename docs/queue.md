@@ -1,6 +1,14 @@
 # Queue edition
 
-Use this edition for multiple uploads in a **trusted private workspace**. Everyone with API access shares history, results, cancellation and deletion rights. Keep the loopback binding. Public access requires separate authentication and authorization. The hosted guest demo and static browser release use different execution paths.
+This edition uses operator-provisioned accounts. The API requires HTTP Basic authentication for the workstation, uploads, history, progress and artifacts. Only the health probe is public. A browser prompts for a username and a random token. The hosted guest demo and static browser release use separate execution paths.
+
+## Provision accounts
+
+Run `.venv/bin/python -m visionflow.access` once per user on a private terminal. Give the private token to that user through a secure channel. Set `VISIONFLOW_QUEUE_USERS` to a JSON object mapping permanent usernames to the printed SHA-256 digests, for example `{"alice":"<64 hex digits>","bob":"<different 64 hex digits>"}`. Replace the placeholders. The API requires this variable and workers do not need it. Only use generated high-entropy tokens here. Never commit them or store plaintext tokens in the configuration.
+
+Each new job records the authenticated username on submission. Redis indexes the latest 100 jobs per owner. Requests for other users’ jobs and legacy jobs without owners return 404. Never recycle a username, which would transfer access to historical jobs. Drain the previous deployment before upgrading and export or retire ownerless jobs separately. To rotate a token or revoke access, change the mapping and recreate all API containers. This also closes existing sockets. Use a private browser window and close it to clear cached Basic credentials.
+
+Keep the loopback binding. Outside loopback require TLS and a trusted reverse proxy that forwards Host, Authorization, WebSocket upgrades and the correct scheme. Restrict trusted proxy IPs, rate-limit uploads and logins and disable shared caching. The browser checks same-origin requests for mutations and WebSockets. Keep Redis, workers and the bucket private. Operators with infrastructure access can read all jobs.
 
 ## Start with Docker Compose
 
@@ -8,6 +16,7 @@ Use a dedicated private S3-compatible bucket and a key with list, read, write an
 
 | Variable | Value |
 |---|---|
+| VISIONFLOW_QUEUE_USERS | JSON mapping of usernames to token digests |
 | VISIONFLOW_BUCKET | Existing bucket name |
 | AWS_ENDPOINT_URL_S3 | URL reachable from the API and worker containers |
 | AWS_DEFAULT_REGION | Bucket region, for example `garage` on the test instance |
@@ -54,9 +63,9 @@ Two native Celery solo workers, FastAPI on loopback, Redis 8.10.3 and Garage 2.5
 | 4 | 2 | 17.87 | 33.58 | 3.25 | 13.33 | 17.80 |
 | 8 | 2 | 33.32 | 36.02 | 11.68 | 21.60 | 33.25 |
 
-The two-client median throughput was 1.73× the single-client value. More submissions raised queue wait as the two workers saturated. Peak activity uses overlapping worker start and completion timestamps. Queue wait is the pooled median from creation to worker start. Other columns are medians of three batch measurements. End-to-end time spans submission through the completion message. Batch wall time also includes event checks, a 20-byte video range request and cleanup. Small batches make tail percentiles descriptive only.
+The published workload predates authentication. A separate [two-client functional check](queue-auth-check.json) used authenticated HTTP and WebSockets during the UCSD evaluation and other concurrent work. Both jobs overlapped and passed event and video checks. This single batch took 75.33 seconds (3.98 combined frames/s) under heavy host load. It does not isolate authentication overhead. The two-client median throughput was 1.73× the single-client value. More submissions raised queue wait as the two workers saturated. Peak activity uses overlapping worker start and completion timestamps. Queue wait is the pooled median from creation to worker start. Other columns are medians of three batch measurements. End-to-end time spans submission through the completion message. Batch wall time also includes event checks, a 20-byte video range request and cleanup. Small batches make tail percentiles descriptive only.
 
-[All job records](../ui/src/load.json) include timestamps, latency, frame counts, event counts and WebSocket message counts. [The driver](../scripts/concurrency.py) checks input hashes, processed frames, expected event classes, directions and frame indices, and video range responses. It deletes its successful jobs. Use a disposable instance.
+[All job records](../ui/src/load.json) include timestamps, latency, frame counts, event counts and WebSocket message counts. [The driver](../scripts/concurrency.py) checks input hashes, processed frames, expected event classes, directions and frame indices, and video range responses. It deletes its successful jobs. Use a disposable instance. Set client variables `VISIONFLOW_QUEUE_USER` and `VISIONFLOW_QUEUE_TOKEN` for an account provisioned above. The driver and browser test use these for HTTP and progress sockets.
 
 ```sh
 uv sync --frozen --extra queue --extra onnx

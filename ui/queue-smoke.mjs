@@ -7,7 +7,13 @@ const browser = await chromium.launch({
   executablePath: process.env.CHROME_BIN,
   channel: "chromium",
 });
-const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+const page = await browser.newPage({
+  httpCredentials: {
+    username: process.env.VISIONFLOW_QUEUE_USER,
+    password: process.env.VISIONFLOW_QUEUE_TOKEN,
+  },
+  viewport: { width: 1280, height: 800 },
+});
 const ids = [];
 const errors = [];
 let frames = 0;

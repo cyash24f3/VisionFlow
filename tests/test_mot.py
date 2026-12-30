@@ -113,3 +113,42 @@ def test_interleaved_measurements_and_queue_evidence():
             assert job["created"] <= job["started"] < job["finished"]
             assert job["messages"] > 1
             assert job["frames"] == 150 and job["events"] == 2
+
+
+def test_locked_selection_and_holdout():
+    from scripts.thresholds import DEFAULT, HOLDOUT, VALIDATION, grid, select
+
+    study = json.loads((Path(__file__).parents[1] / "ui/src/thresholds.json").read_text())
+    assert set(VALIDATION).isdisjoint(HOLDOUT)
+    assert [row["profile"] for row in study["validation"]] == grid()
+    assert select(study["validation"]) == study["selected"]
+    assert [row["profile"] for row in study["holdout"]] == [DEFAULT, study["selected"]]
+    for split, codes in (("validation", VALIDATION), ("holdout", HOLDOUT)):
+        for row in study[split]:
+            assert set(row["sequences"]) == set(codes)
+            assert {
+                **summarize(list(row["sequences"].values())),
+                "profile": row["profile"],
+                "sequences": row["sequences"],
+            } == row
+
+
+def test_ucsd_counts_and_simultaneous_events():
+    from scripts.ucsd import expand
+
+    events = expand([[0, 2], [1, 0]])
+    assert [e["time_s"] for e in events] == [0, 0.1, 0.1]
+    assert [e["direction"] for e in events] == ["right_to_left", "left_to_right", "left_to_right"]
+    root = Path(__file__).parents[1] / "ui/src"
+    result = json.loads((root / "ucsd.json").read_text())
+    assert result["actual"] == 150
+    assert result["runs"][0]["images"] == result["runs"][1]["images"]
+    assert (
+        result["runs"][1]["profile"]
+        == json.loads((root / "thresholds.json").read_text())["selected"]
+    )
+    for row in result["runs"]:
+        assert row["matched"] + row["missed"] == result["actual"]
+        assert row["matched"] + row["extra"] == row["predicted"]
+        assert row["matched"] == sum(d["matched"] for d in row["directions"].values())
+        assert row["absolute_counting_error"] == abs(row["predicted"] - result["actual"])

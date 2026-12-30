@@ -1584,3 +1584,36 @@ dialog dd {
   color: var(--green);
   padding: 0 10px;
 }
+.preset button,
+.server-start a,
+.server-start button {
+  color: var(--green);
+}
+.preset small {
+  color: var(--muted);
+  font-weight: 400;
+}
+.server-start {
+  background: #142927;
+  border-bottom: 1px solid #28534d;
+  padding: 8px 20px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  font-size: 13px;
+}
+.server-start span {
+  flex: 1 1 160px;
+}
+.server-start button {
+  padding: 0 3px;
+}
+@media (max-width: 1040px) {
+  .foot {
+    flex-wrap: wrap;
+    height: auto;
+    padding-block: 6px;
+    gap: 6px 12px;
+  }
+}

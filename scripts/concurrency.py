@@ -1,8 +1,10 @@
 """Load test a private queue instance with batches of the bundled sample."""
 
 import argparse
+import base64
 import hashlib
 import json
+import os
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
@@ -19,12 +21,16 @@ SAMPLE = ROOT / "samples/ljubljana.mp4"
 
 def job(base):
     started = perf_counter()
-    with httpx.Client(timeout=60) as client, SAMPLE.open("rb") as clip:
+    credentials = os.environ["VISIONFLOW_QUEUE_USER"] + ":" + os.environ["VISIONFLOW_QUEUE_TOKEN"]
+    headers = {"Authorization": "Basic " + base64.b64encode(credentials.encode()).decode()}
+    with httpx.Client(timeout=60, headers=headers) as client, SAMPLE.open("rb") as clip:
         response = client.post(base + "/api/runs", files={"file": (SAMPLE.name, clip, "video/mp4")})
         response.raise_for_status()
         path = base + "/api/runs/" + response.json()["id"]
         updates = 0
-        with connect(path.replace("http", "ws", 1) + "/progress", proxy=None) as socket:
+        with connect(
+            path.replace("http", "ws", 1) + "/progress", proxy=None, additional_headers=headers
+        ) as socket:
             while True:
                 row = json.loads(socket.recv(timeout=60))
                 updates += 1

@@ -110,7 +110,9 @@ def create_app(root: Path, factory=Detector, *, queue=None):
 
     @app.post("/api/runs", status_code=202)
     def submit(
-        file: UploadFile, settings: str = Form("{}", description="JSON encoded analysis settings")
+        request: Request,
+        file: UploadFile,
+        settings: str = Form("{}", description="JSON encoded analysis settings"),
     ):
         if not available():
             raise HTTPException(503, "Run setup and restart VisionFlow to load the detector.")
@@ -135,6 +137,7 @@ def create_app(root: Path, factory=Detector, *, queue=None):
                     path,
                     source.frames,
                     config,
+                    user=request.state.user,
                 )
         if not busy.acquire(blocking=False):
             raise HTTPException(409, "Another video is processing. Check run history and retry.")
@@ -161,29 +164,31 @@ def create_app(root: Path, factory=Detector, *, queue=None):
                 busy.release()
 
     @app.get("/api/runs")
-    def runs():
+    def runs(request: Request):
         if queue:
-            return queue.all()
+            return queue.all(request.state.user)
         rows = history.all()
         for row in rows:
             row["settings"] = json.loads(row["settings"])
         return rows
 
     @app.get("/api/runs/{key}")
-    def get(key: str):
+    def get(key: str, request: Request):
+        if queue:
+            return queue.owned(key, request.state.user)
         row = history.get(key)
         if not row:
             raise HTTPException(404, "Run not found.")
         return row
 
     @app.delete("/api/runs/{key}", status_code=204)
-    def delete(key: str):
-        if get(key)["status"] in ("queued", "retrying", "processing"):
+    def delete(key: str, request: Request):
+        if get(key, request)["status"] in ("queued", "retrying", "processing"):
             raise HTTPException(409, "Wait for this run to finish.")
         history.remove(key)
 
-    def result(key):
-        row = get(key)
+    def result(key, request):
+        row = get(key, request)
         if row["status"] != "complete":
             raise HTTPException(409, "Run has no completed results.")
         return row["metrics"]
@@ -197,9 +202,9 @@ def create_app(root: Path, factory=Detector, *, queue=None):
             raise HTTPException(422, str(exc)) from exc
 
     @app.post("/api/runs/{key}/score")
-    def compare(key: str, review: Review):
+    def compare(key: str, review: Review, request: Request):
         """Score a completed run against an explicitly reviewed original clip."""
-        metrics = result(key)
+        metrics = result(key, request)
         config = metrics["config"]
         if (
             metrics["input_sha256"] != review.input_sha256
@@ -222,28 +227,28 @@ def create_app(root: Path, factory=Detector, *, queue=None):
             raise HTTPException(422, str(exc)) from exc
 
     @app.get("/api/runs/{key}/events")
-    def events(key: str):
-        result(key)
+    def events(key: str, request: Request):
+        result(key, request)
         if queue:
             return queue.json_file(key, "events.json")
         return FileResponse(root / key / "events.json", filename="events.json")
 
     @app.get("/api/runs/{key}/metrics")
-    def metrics(key: str):
+    def metrics(key: str, request: Request):
         if queue:
-            return result(key)
-        result(key)
+            return result(key, request)
+        result(key, request)
         return FileResponse(root / key / "metrics.json", filename="metrics.json")
 
     @app.get("/api/runs/{key}/video")
     def playback(key: str, request: Request):
         if queue:
-            return queue.playback(key, result(key)["output"], request.headers.get("range"))
-        return FileResponse(root / key / result(key)["output"])
+            return queue.playback(key, result(key, request)["output"], request.headers.get("range"))
+        return FileResponse(root / key / result(key, request)["output"])
 
     @app.get("/api/runs/{key}/frames/{index}")
-    def frame(key: str, index: int):
-        metrics = result(key)
+    def frame(key: str, index: int, request: Request):
+        metrics = result(key, request)
         if not 0 <= index < metrics["frames_processed"]:
             raise HTTPException(404, "Frame not found.")
         if queue:

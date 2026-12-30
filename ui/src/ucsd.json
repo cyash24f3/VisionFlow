@@ -1,0 +1,85 @@
+{
+  "graph": "15aa34835077785a9186f82f7cd943c776e6141b5c0191a0a2983f2da6fde86e",
+  "labels": "333dad9d4090f6f2f1153bd9a2b34f46f2c9b1f7b465444e1140e40e86957595",
+  "frames": 2000,
+  "fps": 10,
+  "line": 99,
+  "band": 6,
+  "actual": 150,
+  "runs": [
+    {
+      "profile": {
+        "size": 416,
+        "confidence": 0.3,
+        "track_iou": 0.2,
+        "max_missing": 5
+      },
+      "images": "3825eb806ef12bbb02d0d7909b1efa1bc944578b777b09dfbf25c8243a8d1de2",
+      "predicted": 67,
+      "matched": 57,
+      "missed": 93,
+      "extra": 10,
+      "precision": 0.8507462686567164,
+      "recall": 0.38,
+      "f1": 0.5253456221198156,
+      "absolute_counting_error": 83,
+      "directions": {
+        "left_to_right": {
+          "matched": 43,
+          "missed": 46,
+          "extra": 7,
+          "precision": 0.86,
+          "recall": 0.48314606741573035,
+          "f1": 0.6187050359712231,
+          "absolute_counting_error": 39
+        },
+        "right_to_left": {
+          "matched": 14,
+          "missed": 47,
+          "extra": 3,
+          "precision": 0.8235294117647058,
+          "recall": 0.22950819672131148,
+          "f1": 0.358974358974359,
+          "absolute_counting_error": 44
+        }
+      }
+    },
+    {
+      "profile": {
+        "size": 640,
+        "confidence": 0.1,
+        "track_iou": 0.1,
+        "max_missing": 12
+      },
+      "images": "3825eb806ef12bbb02d0d7909b1efa1bc944578b777b09dfbf25c8243a8d1de2",
+      "predicted": 118,
+      "matched": 88,
+      "missed": 62,
+      "extra": 30,
+      "precision": 0.7457627118644068,
+      "recall": 0.5866666666666667,
+      "f1": 0.6567164179104478,
+      "absolute_counting_error": 32,
+      "directions": {
+        "left_to_right": {
+          "matched": 57,
+          "missed": 32,
+          "extra": 15,
+          "precision": 0.7916666666666666,
+          "recall": 0.6404494382022472,
+          "f1": 0.7080745341614907,
+          "absolute_counting_error": 17
+        },
+        "right_to_left": {
+          "matched": 31,
+          "missed": 30,
+          "extra": 15,
+          "precision": 0.6739130434782609,
+          "recall": 0.5081967213114754,
+          "f1": 0.5794392523364486,
+          "absolute_counting_error": 15
+        }
+      }
+    }
+  ]
+}

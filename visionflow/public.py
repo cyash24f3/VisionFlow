@@ -190,6 +190,7 @@ def create_public(root, factory=CpuDetector):
         return JSONResponse(
             {"service": "visionflow", "status": "ok" if ok else "unavailable"},
             200 if ok else 503,
+            headers={"Access-Control-Allow-Origin": "https://cyash24f3.github.io"},
         )
 
     async def dispatch(request, call_next):

@@ -1,5 +1,5 @@
 import * as ort from "./ort.wasm.min.mjs";
-import { decode, Tracker } from "./detection.mjs";
+import { decode, Tracker } from "./detection.mjs?v=4";
 ort.env.wasm.numThreads = 1;
 ort.env.wasm.wasmPaths = new URL("./", import.meta.url).href;
 let tracker, floats;
@@ -9,7 +9,7 @@ self.onmessage = async ({ data }) => {
     if (data.config) {
       config = data.config;
       geometry = data.geometry;
-      tracker = new Tracker();
+      tracker = new Tracker(config);
       if (!session) {
         ort.env.wasm.wasmBinary = data.wasm;
         session = await ort.InferenceSession.create(data.model, {

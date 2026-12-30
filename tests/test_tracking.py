@@ -67,3 +67,10 @@ def test_one_to_one_and_new_run():
 def test_overlap():
     assert iou(box(20).box, box(30).box) == 0.5
     assert iou(box(20).box, box(60).box) == 0
+
+
+def test_pedestrian_profile_preserves_low_overlap_after_twelve_missed_frames():
+    tracker = Tracker(track_iou=0.1, max_missing=12)
+    tracker.update(0, [box(38, "person")])[1].cross(50, 6)
+    assert tracker.update(13, [box(61, "person")])[1].cross(50, 6) == "left_to_right"
+    assert list(tracker.update(27, [box(61, "person")])) == [2]

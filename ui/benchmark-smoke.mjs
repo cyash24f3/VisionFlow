@@ -40,6 +40,17 @@ try {
       });
     await button("Benchmarks").click();
     const dialog = page.getByRole("dialog", { name: "Benchmarks" });
+    await button("Holdout").click();
+    await dialog.getByRole("table", { name: "Held-out comparison" }).waitFor();
+    assert.match(await dialog.innerText(), /150 crossings/);
+    assert.equal(
+      await dialog.evaluate((el) => el.scrollWidth - el.clientWidth),
+      0,
+    );
+    if (process.env.SCREEN_DIR)
+      await page.screenshot({
+        path: process.env.SCREEN_DIR + "/holdout-" + width + ".png",
+      });
     await button("Detection").click();
     assert.equal(
       await dialog.evaluate((el) => el.scrollWidth - el.clientWidth),
@@ -89,6 +100,28 @@ try {
     await button("Isolate track").getAttribute("aria-pressed"),
     "false",
   );
+  await button("Pedestrian preset").click();
+  assert.equal(await page.locator("#confidence").inputValue(), "10");
+  await page.getByRole("button", { name: /Advanced settings/ }).click();
+  assert.equal(await page.getByLabel("Missing frames").inputValue(), "12");
+  assert.equal(await page.getByLabel("Track IoU").inputValue(), "0.1");
+  let calls = 0;
+  await page.route(
+    "https://cyash24f3-visionflow.onrender.com/health",
+    (route) => {
+      calls++;
+      return route.fulfill({
+        status: calls === 1 ? 502 : 200,
+        headers: { "access-control-allow-origin": "*" },
+        json: { service: "visionflow", status: "ok" },
+      });
+    },
+  );
+  await page.goto("https://visionflow.test/#server");
+  await page.getByText(/Starting the server/).waitFor();
+  await page.getByRole("link", { name: /Open server demo/ }).waitFor();
+  assert.equal(calls, 2);
+  await button("Dismiss server status").click();
   assert.deepEqual(errors, []);
   console.log("Benchmark report, track isolation and responsive layout passed");
 } finally {

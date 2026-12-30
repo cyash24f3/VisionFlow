@@ -2,6 +2,8 @@ import { useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ArrowUpRight, ChartColumn, Download, X } from "lucide-react";
 import { jsonLink } from "./analysis";
+import study from "./thresholds.json";
+import ucsd from "./ucsd.json";
 import report from "./mot17.json";
 import timing from "./inference.json";
 import batches from "./load.json";
@@ -12,7 +14,7 @@ const pct = (value: number | null) =>
 const baseline = report.runs[0];
 const models = report.runs.filter((run) => run.light === 1);
 const dark = report.runs.find((run) => run.light < 1)!;
-const resultsUrl = jsonLink({ mot17: report, timing, batches });
+const resultsUrl = jsonLink({ mot17: report, study, ucsd, timing, batches });
 function latency(model: string, size: number) {
   return (
     timing
@@ -77,15 +79,16 @@ function Workers() {
         </tbody>
       </table>
       <p>
-        Median of three batches per load. Queue wait pools individual jobs.
-        End-to-end latency includes upload, queueing, processing and the
-        completion message. All jobs passed crossing and video range checks.
+        These measurements predate queue authentication. Median of three batches
+        per load. Queue wait pools individual jobs. End-to-end latency includes
+        upload, queueing, processing and the completion message. All jobs passed
+        crossing and video range checks.
       </p>
     </>
   );
 }
 const methods =
-  "https://github.com/cyash24f3/VisionFlow/blob/main/docs/mot17.md";
+  "https://github.com/cyash24f3/VisionFlow/blob/feat/mot-evaluation/docs/mot17.md";
 const title = (model: string) =>
   model.startsWith("yolov8s") ? "YOLOv8s" : "YOLOv8n";
 const precision = (model: string) =>
@@ -300,10 +303,100 @@ function Trackers() {
   );
 }
 
+function Holdout() {
+  const { selected, holdout } = study;
+  const [baseline, preset] = holdout;
+  const metrics = [
+    ["Precision", "precision"],
+    ["Recall", "recall"],
+    ["Detection F1", "f1"],
+    ["IDF1", "idf1"],
+    ["Occluded recall", "occluded_recall"],
+    ["Crowd recall", "crowded_recall"],
+    ["Crossing F1", "event_f1"],
+  ] as const;
+  return (
+    <>
+      <p>
+        We tested {study.validation.length} settings on sequences 02, 04 and 09.
+        Giving detection F1 and IDF1 equal weight selected {selected.size} px,{" "}
+        {selected.confidence * 100}% confidence, {selected.track_iou} track IoU
+        and a {selected.max_missing}-frame gap.
+      </p>
+      <div className="bench-scroll">
+        <table aria-label="Held-out comparison">
+          <thead>
+            <tr>
+              <th>Sequences 05, 10, 11, 13</th>
+              <th>Default</th>
+              <th>Pedestrian preset</th>
+            </tr>
+          </thead>
+          <tbody>
+            {metrics.map(([label, k]) => (
+              <tr key={k}>
+                <th scope="row">{label}</th>
+                <td>
+                  <Meter value={baseline[k]} />
+                </td>
+                <td>
+                  <Meter value={preset[k]} />
+                </td>
+              </tr>
+            ))}
+            <tr>
+              <th scope="row">Crossings matched</th>
+              {holdout.map((row) => (
+                <td key={row.profile.size}>
+                  {row.matched} / {row.actual}
+                </td>
+              ))}
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p>
+        The preset finds more people but increases false positives and slightly
+        reduces identity consistency. MOT17 crossings are derived from labelled
+        tracks.
+      </p>
+      <div className="bench-scroll">
+        <table aria-label="UCSD independent crossing counts">
+          <thead>
+            <tr>
+              <th>UCSD · {ucsd.actual} crossings</th>
+              <th>Matched</th>
+              <th>Missed</th>
+              <th>Extra</th>
+              <th>F1</th>
+            </tr>
+          </thead>
+          <tbody>
+            {ucsd.runs.map((run, i) => (
+              <tr key={i}>
+                <th scope="row">{i ? "Pedestrian preset" : "Default"}</th>
+                <td>{run.matched}</td>
+                <td>{run.missed}</td>
+                <td>{run.extra}</td>
+                <td>{pct(run.f1)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <p>
+          Ma and Chan’s published line counts on 2,000 grayscale frames. Each
+          prediction can match one event in the same direction within one
+          second.
+        </p>
+      </div>
+    </>
+  );
+}
 export function Benchmarks({ pause }: { pause: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
-  const [section, setSection] = useState("Detection");
+  const [section, setSection] = useState("Holdout");
   const load = section === "Queue";
+  const held = section === "Holdout";
   return (
     <>
       <button
@@ -346,7 +439,13 @@ export function Benchmarks({ pause }: { pause: () => void }) {
                   )}
                 </h3>
                 <p>
-                  {load ? (
+                  {held ? (
+                    <>
+                      3,141 held-out frames ·{" "}
+                      {study.holdout[0].gt.toLocaleString("en-US")} labelled
+                      boxes · 4 sequences
+                    </>
+                  ) : load ? (
                     <>
                       {batches.reduce((n, b) => n + b.jobs.length, 0)} jobs · 2
                       workers · 3 rounds
@@ -371,7 +470,7 @@ export function Benchmarks({ pause }: { pause: () => void }) {
               role="group"
               aria-label="Benchmark section"
             >
-              {["Detection", "Tracking", "Queue"].map((label) => (
+              {["Holdout", "Detection", "Tracking", "Queue"].map((label) => (
                 <button
                   key={label}
                   aria-pressed={section === label}
@@ -381,7 +480,9 @@ export function Benchmarks({ pause }: { pause: () => void }) {
                 </button>
               ))}
             </div>
-            {load ? (
+            {held ? (
+              <Holdout />
+            ) : load ? (
               <Workers />
             ) : section === "Tracking" ? (
               <Trackers />

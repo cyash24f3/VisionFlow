@@ -339,3 +339,14 @@ dialog.bench {
     gap: 5px;
   }
 }
+@media (max-width: 390px) {
+  .bench-switch {
+    gap: 11px;
+  }
+  .bench-switch button {
+    font-size: 12px;
+  }
+}
+.bench [aria-label="UCSD independent crossing counts"] th {
+  overflow-wrap: normal;
+}

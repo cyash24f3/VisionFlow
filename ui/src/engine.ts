@@ -150,7 +150,7 @@ export async function prepare(signal: AbortSignal, report: Report) {
     title: "Starting WebAssembly",
     detail: "Initializing YOLOv8n on this device",
   });
-  active = new Worker("./infer.mjs?v=3", { type: "module" });
+  active = new Worker("./infer.mjs?v=4", { type: "module" });
   return {
     worker: active,
     mode: hits === 2 ? "cache" : hits === 1 ? "partial" : "fetch",

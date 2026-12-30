@@ -1,4 +1,4 @@
-"""Optional single-tenant queue. Only opaque run and generation IDs enter Celery."""
+"""Optional multi-user queue. Only opaque run and generation IDs enter Celery."""
 
 import json
 import logging
@@ -66,14 +66,14 @@ class Jobs:
         raw = self.db.get("vf:job:" + key)
         return json.loads(raw) if raw else None
 
-    def all(self):
-        keys = self.db.zrevrange(INDEX, 0, 99)
+    def all(self, user):
+        keys = self.db.zrevrange(INDEX + ":" + user, 0, 99)
         if not keys:
             return []
         rows = [json.loads(v) for v in self.db.mget(["vf:job:" + k for k in keys]) if v]
         for row in rows:
             row.pop("metrics", None)
-        return rows
+        return [row for row in rows if row.get("owner") == user]
 
     def change(self, key, allowed, expected=None, **updates):
         """Compare-and-set prevents late workers from publishing after cancel/retry."""
@@ -91,10 +91,10 @@ class Jobs:
                     row.update(updates)
                     pipe.multi()
                     if not raw:
-                        pipe.zadd(INDEX, {key: datetime.now(UTC).timestamp()})
+                        pipe.zadd(INDEX + ":" + row["owner"], {key: datetime.now(UTC).timestamp()})
                     if row["status"] == "deleted":
                         pipe.delete(job)
-                        pipe.zrem(INDEX, key)
+                        pipe.zrem(INDEX + ":" + row["owner"], key)
                     else:
                         pipe.set(job, json.dumps(row))
                     pipe.publish(job, "changed")
@@ -116,12 +116,13 @@ class Jobs:
         except (BotoCoreError, ClientError):
             logging.exception("Object cleanup failed for %s", name)
 
-    def submit(self, key, name, path, frames, config):
+    def submit(self, key, name, path, frames, config, *, user):
         self.put(key + "/source", path)
         self.change(
             key,
             {None},
             id=key,
+            owner=user,
             name=name,
             created=now(),
             total=frames,

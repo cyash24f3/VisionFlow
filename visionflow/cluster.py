@@ -1,17 +1,18 @@
 """API entry point for the optional Redis and S3 deployment."""
 
 import json
+import os
 import re
 import shutil
 from contextlib import closing
 from pathlib import Path
-from urllib.parse import urlsplit
 
 from botocore.exceptions import ClientError
-from fastapi import HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import JSONResponse, StreamingResponse
 from redis.asyncio import Redis
 
+from .access import Accounts
 from .api import create_app
 from .queue import ACTIVE, URL, Jobs, Superseded
 
@@ -49,33 +50,74 @@ class Cluster(Jobs):
             media_type="video/mp4" if name.endswith(".mp4") else "video/x-msvideo",
         )
 
+    def owned(self, key, user):
+        row = self.get(key)
+        if not row or row.get("owner") != user:
+            raise HTTPException(404, "Run not found.")
+        return row
+
     def install(self, app):
+        accounts = Accounts(os.environ["VISIONFLOW_QUEUE_USERS"])
+
+        def same_origin(connection):
+            origin = connection.headers.get("origin")
+            scheme = "https" if connection.url.scheme in {"https", "wss"} else "http"
+            return origin is None or origin == scheme + "://" + connection.headers.get("host", "")
+
+        @app.middleware("http")
+        async def authenticate(request: Request, call_next):
+            if request.url.path == "/health":
+                return await call_next(request)
+            user = accounts.identify(request.headers)
+            if not user:
+                return JSONResponse(
+                    {"detail": "Sign in to VisionFlow."},
+                    401,
+                    headers={"WWW-Authenticate": 'Basic realm="VisionFlow"'},
+                )
+            if request.method not in ("GET", "HEAD") and (
+                not same_origin(request)
+                or request.headers.get("sec-fetch-site", "same-origin") != "same-origin"
+            ):
+                return JSONResponse({"detail": "Use the queue origin."}, 403)
+            request.state.user = user
+            response = await call_next(request)
+            response.headers["Cache-Control"] = "private, no-store"
+            response.headers["Cross-Origin-Resource-Policy"] = "same-origin"
+            response.headers["X-Frame-Options"] = "DENY"
+            return response
+
         @app.exception_handler(Superseded)
         async def conflict(request, exc):
             return JSONResponse({"detail": "Run state changed. Refresh history."}, 409)
 
         @app.post("/api/runs/{key}/cancel")
-        def cancel(key: str):
+        def cancel(key: str, request: Request):
+            self.owned(key, request.state.user)
             return self.cancel(key)
 
         @app.post("/api/runs/{key}/retry", status_code=202)
-        def retry(key: str):
+        def retry(key: str, request: Request):
+            self.owned(key, request.state.user)
             return self.dispatch(key)
 
         @app.websocket("/api/runs/{key}/progress")
         async def progress(socket: WebSocket, key: str):
-            origin = socket.headers.get("origin")
-            if origin and urlsplit(origin).netloc != socket.headers.get("host"):
+            user = accounts.identify(socket.headers)
+            if not user or not same_origin(socket):
                 await socket.close(code=1008)
                 return
-            await socket.accept()
             topic = "vf:job:" + key
             async with Redis.from_url(URL, decode_responses=True) as db, db.pubsub() as channel:
+                if not (raw := await db.get(topic)) or json.loads(raw).get("owner") != user:
+                    await socket.close(code=1008)
+                    return
+                await socket.accept()
                 await channel.subscribe(topic)
                 try:
                     while True:
                         raw = await db.get(topic)
-                        if not raw:
+                        if not raw or json.loads(raw).get("owner") != user:
                             await socket.close(code=1008)
                             return
                         await socket.send_text(raw)
