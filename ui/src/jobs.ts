@@ -1,7 +1,7 @@
 import { api, type Run } from "./types";
 
 export const active = (status: string) =>
-  ["queued", "retrying", "processing"].includes(status);
+  ["uploading", "pending", "queued", "retrying", "processing"].includes(status);
 
 // A proxy may reject WebSocket upgrades. Resume from the durable REST snapshot.
 function stream(

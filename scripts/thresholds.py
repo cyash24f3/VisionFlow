@@ -78,7 +78,11 @@ def load(train, cache, code):
 
 
 def evaluate(profile, rows, annotations, fps, line):
-    tracker = Tracker(track_iou=profile["track_iou"], max_missing=profile["max_missing"])
+    tracker = Tracker(
+        motion=profile.get("motion", False),
+        track_iou=profile["track_iou"],
+        max_missing=profile["max_missing"],
+    )
     reference, predicted = Gates(line, fps), Gates(line, fps)
     metrics = Metrics()
     for index, (row, (truth, visibility)) in enumerate(zip(rows, annotations, strict=True), 1):

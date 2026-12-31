@@ -28,7 +28,67 @@ Across the four held-out sequences the pedestrian preset recovered 7,268 additio
 
 We ran the bundled FP32 YOLOv8n with ONNX Runtime CPU at 416 and 640 px and cached person detections above 0.05. The grid combines both sizes, five confidence cutoffs (0.05, 0.10, 0.15, 0.20, 0.30), three association IoU thresholds (0.10, 0.20, 0.35) and two track lifetimes (5 or 12 missing frames). We maximized the mean of pooled detection F1 and IDF1 on validation, preferring recall and then grid order on ties. The script writes the selection before scoring held-out annotations. The chosen 640 px, 0.10 confidence, 0.10 IoU and 12 missing frames reached 56.84% F1 and 43.43% IDF1 on validation. The default uses 416 px, 0.30 confidence, 0.20 IoU and 5 missing frames. Both use the [matching protocol](#protocol) below with native frame rates and full sequences.
 
-**Interpretation.** F1 fell on two videos despite improved recall on all four. The crowded holdout stratum contains only 47 frames, all from sequence 13. Identity consistency remains a weakness. Further detector fine-tuning needs separate training data and a fresh test set for subsequent model decisions. No weights were trained here.
+**Interpretation.** F1 fell on two videos despite improved recall on all four. The crowded holdout stratum contains only 47 frames, all from sequence 13. The sections below evaluate the Kalman + two-stage tracker upgrade, sequence-disjoint detector fine-tuning and CPU/GPU/INT8 inference latency on this same protocol.
+
+## Kalman, two-stage tracking and Re-ID ablation
+
+To address identity fragmentation under crowds and brief occlusions, `visionflow/tracking.py` (and its browser port in `web/detection.mjs`) now uses an 8-state constant-velocity Kalman filter (`[cx, cy, a, h, vx, vy, va, vh]`), exact Hungarian bipartite assignment, optional ByteTrack-style two-stage low-confidence association (`two_stage=True`) and an optional 72-d 3-zone HSV Hellinger Re-ID recovery stage on the server.
+
+All seven rows below share the exact cached stock YOLOv8n detections across the four held-out MOT17 sequences (3,141 frames, 40,834 boxes, 130 derived crossings).
+
+| Variant | Precision | Recall | Det F1 | IDF1 | Crossing F1 | Matched / 130 | Extra | Count MAE |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Default · Greedy IoU | 89.3% | 36.9% | 52.2% | 38.7% | 55.5% | 53 / 130 | 8 | 17.25 |
+| Default · Kalman | 89.3% | 36.9% | 52.2% | 39.5% | 61.3% | 61 / 130 | 8 | 15.25 |
+| Default · Kalman + 2-Stage | 86.4% | 39.5% | 54.2% | 41.6% | 65.7% | 69 / 130 | 11 | 12.50 |
+| Pedestrian · Greedy IoU | 67.4% | 54.7% | 60.4% | 38.1% | 70.3% | 83 / 130 | 23 | 6.00 |
+| Pedestrian · Kalman | 67.4% | 54.7% | 60.4% | 39.6% | 76.6% | 98 / 130 | 28 | 4.00 |
+| Pedestrian · Kalman + 2-Stage | 79.0% | 50.3% | 61.5% | 45.2% | 74.1% | 83 / 130 | 11 | 9.00 |
+| Pedestrian · Kalman + 2-Stage + Re-ID | 79.1% | 50.3% | 61.5% | 46.7% | 70.1% | 94 / 130 | 44 | 11.50 |
+
+**Interpretation.** Adding Kalman prediction and two-stage low-confidence recovery (locked on validation 02/04/09 at `high=0.25, low=0.05, low_iou=0.50, max_missing=30`) raised held-out pedestrian IDF1 from 38.1% to 45.2% (+7.1 pts), lifted precision from 67.4% to 79.0% (+11.6 pts), improved Detection F1 to 61.5% and halved extra false crossings (23 → 11). Adding 3-zone HSV appearance Re-ID pushed IDF1 further to 46.7% (+8.6 pts) and recovered 94/130 crossings, but re-linking occluded tracks across the gate increased extra crossings (44 vs 11). Kalman + two-stage therefore ships as the clean default for line counting, with Re-ID opt-in.
+
+## Sequence-disjoint pedestrian fine-tuning
+
+We fine-tuned YOLOv8n (`scripts/finetune.py`, backbone frozen `freeze=10`, 5 epochs at 640 px, AdamW `lr0=0.00015`, Apple M5 MPS) strictly on MOT17 sequences `02` and `04` (every 10th frame, `visibility >= 0.25`, 165 training images), validated and calibrated the two-stage confidence threshold strictly on sequence `09` (`high=0.65, low=0.30`), exported to dynamic opset-17 ONNX, and evaluated on the untouched 4-sequence holdout (`05, 10, 11, 13`) plus independent UCSD (2,000 frames, 150 crossings).
+
+| Held-out MOT17 (640 px) | Precision | Recall | Det F1 | IDF1 | Crowd Recall | Crossing F1 | Count MAE |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Stock COCO · Greedy preset | 67.4% | 54.7% | 60.4% | 38.1% | 45.3% | 70.3% | 6.00 |
+| Stock COCO · Kalman + 2-Stage | 79.0% | 50.3% | 61.5% | 45.2% | 34.6% | 74.1% | 9.00 |
+| Fine-tuned · Kalman + 2-Stage (val-calibrated) | 85.1% | 44.1% | 58.1% | 46.1% | 29.1% | 71.4% | 11.75 |
+| Fine-tuned · Kalman high-recall (`0.35`) | 59.2% | 53.3% | 56.1% | 38.9% | 50.7% | 80.9% | 6.25 |
+
+| Independent UCSD (150 crossings, 640 px) | Predicted | Matched | Missed | Extra | Event F1 | Count Error |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Stock COCO · Greedy preset | 118 | 88 | 62 | 30 | 65.7% | 32 |
+| Stock COCO · Kalman + 2-Stage | 129 | 96 | 54 | 33 | 68.8% | 21 |
+| Fine-tuned · Kalman + 2-Stage | 122 | 95 | 55 | 27 | 69.9% | 28 |
+
+**Decision.** On the independent static walkway camera (UCSD), fine-tuning + Kalman two-stage reached 69.9% Event F1 (+4.2 pts over the 65.7% baseline) with fewer false crossings (27 vs 30), and on MOT17 holdout it pushed calibrated IDF1 to 46.1% and high-recall crowd Crossing F1 to 80.9%. However, training on only two static MOT17 cameras slightly reduced overall Detection F1 across the four unseen moving/night/mall cameras (61.5% → 58.1%), so stock COCO YOLOv8n remains the shipped general-purpose 6-class default until broader multi-camera pedestrian datasets (e.g. CrowdHuman) are added.
+
+## CPU, Apple GPU (MPS / CoreML) and INT8 inference benchmark
+
+`scripts/hardware_bench.py` interleaves 90 forward passes per runtime across the same 30 MOT17 frames (`02, 04, 09`, frames `1, 26, …, 226`) on an Apple M5 (24 GB) with five warm-up passes and explicit `torch.mps.synchronize()` around GPU calls. NVIDIA CUDA / TensorRT was not measured on this Apple Silicon host.
+
+| Runtime | Precision | Input | p50 ms | p95 ms | Throughput |
+| --- | --- | ---: | ---: | ---: | ---: |
+| ONNX Runtime CPU (1 thread) | FP32 | 416 px | 32.9 | 37.3 | 30.4 FPS |
+| ONNX Runtime CPU (multi-thread) | FP32 | 416 px | 20.5 | 35.4 | 48.8 FPS |
+| ONNX Runtime CPU (multi-thread) | INT8 | 416 px | 21.0 | 45.1 | 47.7 FPS |
+| ONNX Runtime CoreML | FP32 | 416 px | 82.2 | 98.3 | 12.2 FPS |
+| PyTorch CPU | FP32 | 416 px | 88.0 | 109.3 | 11.4 FPS |
+| PyTorch MPS (Apple GPU) | FP32 | 416 px | 20.1 | 36.9 | 49.7 FPS |
+| PyTorch MPS (Apple GPU) | FP16 | 416 px | 19.9 | 31.8 | 50.4 FPS |
+| ONNX Runtime CPU (1 thread) | FP32 | 640 px | 77.0 | 105.3 | 13.0 FPS |
+| ONNX Runtime CPU (multi-thread) | FP32 | 640 px | 58.3 | 73.0 | 17.1 FPS |
+| PyTorch CPU | FP32 | 640 px | 139.3 | 174.3 | 7.2 FPS |
+| PyTorch MPS (Apple GPU) | FP32 | 640 px | 24.1 | 38.9 | 41.4 FPS |
+| PyTorch MPS (Apple GPU) | FP16 | 640 px | 21.4 | 37.6 | 46.7 FPS |
+
+At 640 px, Apple MPS FP16 (21.4 ms, 46.7 FPS) is 2.7× faster than multi-threaded ONNX CPU and 6.5× faster than PyTorch CPU. At 416 px, INT8 shrinks the ONNX graph from 12.7 MB to 3.5 MB while sustaining 47.7 FPS multi-threaded. CoreML dynamic-shape execution partitioned 245/331 nodes across 7 subgraphs, adding dispatch overhead on batch-1 frames.
+
+[Identity ablation JSON](../ui/src/identity.json) · [Fine-tuning report JSON](../ui/src/finetune.json) · [Hardware latency JSON](../ui/src/hardware.json).
 
 ## Independent crossing evaluation
 

@@ -350,3 +350,66 @@ dialog.bench {
 .bench [aria-label="UCSD independent crossing counts"] th {
   overflow-wrap: normal;
 }
+.queue-replay {
+  background: #121518;
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  padding: 16px;
+  margin-top: 18px;
+}
+.queue-replay header,
+.queue-replay footer,
+.queue-job,
+.queue-variants {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.queue-replay header,
+.queue-variants {
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+.queue-replay button,
+.queue-variants button {
+  font-size: 13px;
+  border: 1px solid var(--edge);
+  padding: 6px 10px;
+}
+.queue-replay button,
+.queue-variants [aria-pressed="true"] {
+  border-color: #53e3c255;
+  background: #53e3c210;
+  color: var(--green);
+}
+.queue-replay svg {
+  width: 14px;
+  height: 14px;
+}
+.queue-job,
+.queue-replay footer {
+  margin-top: 12px;
+  font: 12px var(--mono);
+}
+.queue-job span:last-child {
+  text-align: right;
+  width: 76px;
+  color: var(--muted);
+}
+.queue-job[data-state="complete"] span:last-child {
+  color: var(--green);
+}
+.queue-replay progress,
+.queue-replay input {
+  flex: 1;
+  min-width: 0;
+  width: 0;
+  accent-color: var(--green);
+}
+.queue-replay progress {
+  height: 10px;
+}
+.queue-variants {
+  justify-content: flex-start;
+  margin-top: 20px;
+}

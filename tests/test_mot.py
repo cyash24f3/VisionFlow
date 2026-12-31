@@ -152,3 +152,38 @@ def test_ucsd_counts_and_simultaneous_events():
         assert row["matched"] + row["extra"] == row["predicted"]
         assert row["matched"] == sum(d["matched"] for d in row["directions"].values())
         assert row["absolute_counting_error"] == abs(row["predicted"] - result["actual"])
+
+
+def test_identity_hardware_and_finetune_reports_reconcile():
+    root = Path(__file__).parents[1] / "ui/src"
+    identity = json.loads((root / "identity.json").read_text())
+    assert len(identity["results"]) == 7
+    for row in identity["results"]:
+        assert {
+            **summarize(list(row["sequences"].values())),
+            "name": row["name"],
+            "profile": row["profile"],
+            "sequences": row["sequences"],
+        } == row
+
+    hardware = json.loads((root / "hardware.json").read_text())
+    assert hardware["frames"] == 30
+    assert len(hardware["rows"]) >= 6
+    for row in hardware["rows"]:
+        assert 0 < row["p50_ms"] <= row["p95_ms"]
+        assert row["fps"] == pytest.approx(1000.0 / row["p50_ms"], abs=0.2)
+
+    finetune = json.loads((root / "finetune.json").read_text())
+    assert set(finetune["dataset"]["train"]["sequences"]).isdisjoint(finetune["holdout_sequences"])
+    assert set(finetune["dataset"]["val"]["sequences"]).isdisjoint(finetune["holdout_sequences"])
+    for group in finetune["holdout"].values():
+        for row in group.values():
+            assert {
+                **summarize(list(row["sequences"].values())),
+                "profile": row["profile"],
+                "sequences": row["sequences"],
+            } == row
+    if finetune["ucsd"]:
+        for row in finetune["ucsd"].values():
+            assert row["matched"] + row["missed"] == 150
+            assert row["matched"] + row["extra"] == row["predicted"]

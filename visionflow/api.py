@@ -19,6 +19,7 @@ from . import ROOT, video
 from .detector import Config, Detector
 from .history import History
 from .pipeline import process
+from .query import QueryRequest, query_run
 from .score import Review, evaluate, read_labels
 
 
@@ -63,12 +64,20 @@ def create_app(root: Path, factory=Detector, *, queue=None):
 
     @app.get("/health")
     def health():
-        ok = available()
+        details = {}
+        if queue:
+            try:
+                details = queue.health()
+            except Exception:
+                details = {"ready": False}
+            ok = details["ready"]
+        else:
+            ok = available()
         return JSONResponse(
             {
                 "service": "visionflow",
                 "status": "ok" if ok else "unavailable",
-                **({"queue": True} if queue else {}),
+                **({"queue": True, **details} if queue else {}),
             },
             status_code=200 if ok else 503,
         )
@@ -84,8 +93,11 @@ def create_app(root: Path, factory=Detector, *, queue=None):
             length = request.headers.get("content-length", "")
             if not length.isdigit() or "transfer-encoding" in request.headers:
                 return JSONResponse({"detail": "A known upload size is required."}, 411)
-            if request.url.path.endswith(("/score", "/labels/parse")) and int(length) > 131072:
-                return JSONResponse({"detail": "Review exceeds 128 KiB."}, 413)
+            if (
+                request.url.path.endswith(("/score", "/labels/parse", "/query"))
+                and int(length) > 131072
+            ):
+                return JSONResponse({"detail": "Request exceeds 128 KiB."}, 413)
             if int(length) > video.MAX_BYTES + 65536:
                 return JSONResponse({"detail": "Video exceeds 50 MiB."}, 413)
         return await call_next(request)
@@ -115,6 +127,8 @@ def create_app(root: Path, factory=Detector, *, queue=None):
         settings: str = Form("{}", description="JSON encoded analysis settings"),
     ):
         if not available():
+            if queue:
+                raise HTTPException(503, "Queue unavailable.", headers={"Retry-After": "15"})
             raise HTTPException(503, "Run setup and restart VisionFlow to load the detector.")
         try:
             config = Config.model_validate_json(settings)
@@ -225,6 +239,35 @@ def create_app(root: Path, factory=Detector, *, queue=None):
             return {"run_id": key, **evaluate(metrics, events, labels, reviewed_empty=True)}
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from exc
+
+    @app.post("/api/runs/{key}/query")
+    def ask(key: str, query: QueryRequest, request: Request):
+        """Answer a natural-language question over a completed run with timestamped evidence."""
+        metrics = result(key, request)
+        events = (
+            queue.json_file(key, "events.json")
+            if queue
+            else json.loads((root / key / "events.json").read_text())
+        )
+        if queue:
+            with TemporaryDirectory() as tmp:
+                path = Path(tmp) / metrics["output"]
+                if query.use_vlm:
+                    queue.download(key, path)
+                return query_run(
+                    query.question,
+                    events,
+                    metrics,
+                    path if path.is_file() else None,
+                    use_vlm=query.use_vlm,
+                )
+        return query_run(
+            query.question,
+            events,
+            metrics,
+            root / key / metrics["output"],
+            use_vlm=query.use_vlm,
+        )
 
     @app.get("/api/runs/{key}/events")
     def events(key: str, request: Request):

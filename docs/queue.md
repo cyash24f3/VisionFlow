@@ -1,76 +1,112 @@
 # Queue edition
 
-This edition uses operator-provisioned accounts. The API requires HTTP Basic authentication for the workstation, uploads, history, progress and artifacts. Only the health probe is public. A browser prompts for a username and a random token. The hosted guest demo and static browser release use separate execution paths.
-
-## Provision accounts
-
-Run `.venv/bin/python -m visionflow.access` once per user on a private terminal. Give the private token to that user through a secure channel. Set `VISIONFLOW_QUEUE_USERS` to a JSON object mapping permanent usernames to the printed SHA-256 digests, for example `{"alice":"<64 hex digits>","bob":"<different 64 hex digits>"}`. Replace the placeholders. The API requires this variable and workers do not need it. Only use generated high-entropy tokens here. Never commit them or store plaintext tokens in the configuration.
-
-Each new job records the authenticated username on submission. Redis indexes the latest 100 jobs per owner. Requests for other users’ jobs and legacy jobs without owners return 404. Never recycle a username, which would transfer access to historical jobs. Drain the previous deployment before upgrading and export or retire ownerless jobs separately. To rotate a token or revoke access, change the mapping and recreate all API containers. This also closes existing sockets. Use a private browser window and close it to clear cached Basic credentials.
-
-Keep the loopback binding. Outside loopback require TLS and a trusted reverse proxy that forwards Host, Authorization, WebSocket upgrades and the correct scheme. Restrict trusted proxy IPs, rate-limit uploads and logins and disable shared caching. The browser checks same-origin requests for mutations and WebSockets. Keep Redis, workers and the bucket private. Operators with infrastructure access can read all jobs.
+Use **Benchmarks → Queue** in the browser release to play or scrub a recorded four-user batch. The replay uses actual WebSocket updates from the first four-client run of the full clip. Public visitors can compare two workloads without access to the private service. For live processing, start the queue edition below.
 
 ## Start with Docker Compose
 
-Use a dedicated private S3-compatible bucket and a key with list, read, write and delete permissions for that bucket. Supply these variables through your shell or an untracked local environment file. Never put credentials in the UI.
+Use a **dedicated private bucket and Redis database**. The dispatcher deletes expired jobs and unreferenced VisionFlow objects automatically. Back up existing data and review the retention periods before upgrading. Drain old workers first. Export or separately retire legacy records without owners. Do not share a bucket between deployments.
+
+Provide the following through the environment or a local untracked env file.
 
 | Variable | Value |
 |---|---|
-| VISIONFLOW_QUEUE_USERS | JSON mapping of usernames to token digests |
-| VISIONFLOW_BUCKET | Existing bucket name |
-| AWS_ENDPOINT_URL_S3 | URL reachable from the API and worker containers |
-| AWS_DEFAULT_REGION | Bucket region, for example `garage` on the test instance |
+| VISIONFLOW_BUCKET | Existing bucket with list, read, write and delete permissions |
+| AWS_ENDPOINT_URL_S3 | S3 endpoint reachable from the containers |
+| AWS_DEFAULT_REGION | Bucket region, such as `garage` on the test instance |
 | AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY | Bucket-scoped credentials |
 | VISIONFLOW_PORT | Optional loopback port, default 8011 |
+| VISIONFLOW_QUEUE_USERS | Optional bootstrap JSON mapping permanent usernames to distinct SHA-256 digests of random tokens |
 
 ```sh
 docker compose -f compose.queue.yaml up -d --build --scale worker=2
+docker compose -f compose.queue.yaml exec api python -m visionflow.access issue alice
 curl -fsS http://127.0.0.1:8011/health
-docker compose -f compose.queue.yaml logs -f worker
-# After the jobs finish
-docker compose -f compose.queue.yaml down
+docker compose -f compose.queue.yaml logs -f dispatcher worker
 ```
 
-Open [the workstation](http://127.0.0.1:8011/), start analysis and select **Run in background**. Submit another clip. **Run history** reopens a job, including after a reload. It lists the latest 100 submissions. Cancel active jobs or retry failed ones. The same file size, duration and resolution limits apply as in the [local API](build.md).
+Open [the workstation](http://127.0.0.1:8011/), sign in with the issued token, start analysis and select **Run in background**. Submit another clip. **Run history** refreshes while open and shows your latest 100 submissions. Select a job for live progress. Cancel active runs, retry failed jobs or delete inactive ones. The [clip limits](build.md) remain 50 MiB, 30 seconds and up to 1080p. Stop the services with `docker compose -f compose.queue.yaml down` after the jobs finish.
 
-## Data flow
+## Provision accounts
 
-1. FastAPI validates the upload using temporary disk, puts the source in S3 and records job state in Redis. Celery receives only run and generation IDs. The health endpoint probes Redis and the bucket. Check worker readiness separately.
-2. A worker downloads to its own temporary directory and uses the existing ONNX CPU detector and crossing pipeline. Each worker process reuses one session and handles one job at a time. Scale the number of replicas based on CPU, RAM and scratch space. Encoding can require hundreds of MiB per active job.
-3. Redis transactions check status, generation and delivery ownership before committing updates. Pub/Sub wakes WebSocket subscribers. Each connection reads a fresh snapshot, then updates on progress or heartbeat. The UI falls back to REST polling if the socket closes.
-4. The worker uploads JSON and annotated video under a delivery-specific prefix before committing completion. The API proxies video byte ranges to S3. A stale or cancelled delivery cannot replace the current result. Completed and cancelled jobs request source deletion. Failed jobs keep their input for retry. Delete a run to remove its metadata and objects.
+Run the issue command in a private terminal and deliver the printed token securely. Reissuing rotates it. Use `docker compose -f compose.queue.yaml exec api python -m visionflow.access revoke alice` to disable an account. Redis stores the managed credential digest or a disabled marker, overriding any bootstrap entry. Never recycle a username because it owns the run history. Keep Redis persistent and private. Restoring an older Redis backup can restore earlier credentials and sessions.
+
+Without bootstrap or managed accounts, the queue denies all requests except health. To use bootstrap credentials, run `python -m visionflow.access` per user and configure the printed digests on the API. Changing that environment variable requires recreating the API. Managed changes take effect without a restart.
+
+The workstation accepts HTTP Basic. Use a private window and close it to clear browser-cached credentials. Clients can exchange Basic credentials at `POST /api/session` for an eight-hour opaque Bearer token and a Secure, HttpOnly, SameSite=Strict cookie. `DELETE /api/session` revokes that session. It does not clear cached Basic credentials. Rotation and revocation invalidate sessions on the next request and open sockets on their next update or heartbeat (up to ten seconds). Other users’ runs return 404.
+
+Keep the loopback binding. Outside loopback use TLS and a trusted proxy forwarding Host, Authorization, the original scheme and WebSocket upgrades. Restrict trusted proxy IPs, disable shared caching and rate-limit logins and uploads. Infrastructure operators can read jobs. Keep tokens out of logs and frontend bundles.
+
+## Recovery and scheduling
+
+1. FastAPI validates the file on temporary disk. One Redis transaction reserves capacity, indexes the owner and records a pending job before the S3 write. If the API dies, the sweep checks for the source after the grace period. It queues an existing upload and retires a missing one after the abandonment timeout. Storage errors other than a missing object defer the decision.
+2. A queued Redis row is the durable request for work. Run **one dispatcher** per deployment. Every 250 ms it reserves up to the live worker count, subtracting processing jobs and outstanding reservations. The least recently served waiting owner goes first, then their oldest eligible job. Unclaimed reservations become eligible again after 30 seconds, including when publishing fails or its outcome is unknown. Celery messages contain only run and generation IDs.
+3. A solo worker atomically claims a generation with a unique delivery ID. Redis compares status and ownership on progress and completion. A duplicate cannot take over a processing job. When progress stalls beyond the lease, the dispatcher changes the generation before retrying. Storage errors use two- and four-second delays. Automatic recovery and storage retries share a two-retry budget. Manual retry creates a new generation and rechecks quotas.
+4. The worker writes JSON and video to its own delivery prefix before committing completion. Ambiguous completion leaves files for the sweep to inspect. Completed and cancelled jobs release their source. Failed jobs keep their source for retry. A deleting record persists until object removal succeeds, then the record and owner index entry disappear together.
+5. A separate thread scans all job records and paginated S3 listings. It rechecks current metadata before removing aged, unreferenced sources, chunks or delivery files with recognized names. Active deliveries and committed results survive. Configure provider lifecycle rules separately for noncurrent versions on versioned buckets.
+
+This provides at-least-once execution. Redis and S3 still have separate commit boundaries. Redis uses append-only persistence with a single instance. Losing job metadata can cause matching objects to be treated as orphans. Suspend the dispatcher during restores. Budget for a full scan each cycle and keep host clocks synchronized. Set the progress lease above the longest expected download, encode or upload without a progress update.
+
+| Environment variable | Default | Meaning |
+|---|---:|---|
+| VISIONFLOW_USER_LIMIT | 8 | Active jobs per account, including partial uploads |
+| VISIONFLOW_CAPACITY | 64 | Active jobs across all accounts |
+| VISIONFLOW_LEASE_SECONDS | 300 | Maximum gap between processing updates |
+| VISIONFLOW_SWEEP_SECONDS | 60 | Delay after each cleanup pass |
+| VISIONFLOW_GRACE_SECONDS | 600 | Minimum orphan age and pending upload recovery delay |
+| VISIONFLOW_COMPLETE_SECONDS | 604800 | Completed results and metadata |
+| VISIONFLOW_FAILED_SECONDS | 86400 | Failed jobs and retry sources |
+| VISIONFLOW_ABANDONED_SECONDS | 86400 | Idle uploads, stranded waiting jobs and cancelled records |
+
+Use positive integers. Admission returns HTTP 429 and Retry-After when a limit is reached. The public `GET /health` checks S3, Redis, the dispatcher and workers. Each solo worker reports every five seconds after loading the detector. A heartbeat older than 15 seconds no longer counts. The response includes worker count, heartbeat ages, active slots, capacity and broker depth. HTTP 503 indicates unavailable dependencies or no fresh dispatcher or worker. A full but functioning queue still reports ready.
+
+## API and resumable uploads
 
 | Action | Interface |
 |---|---|
-| Submit and inspect | Existing multipart POST `/api/runs` and GET `/api/runs/{id}` |
-| Follow progress | WebSocket `/api/runs/{id}/progress` |
-| Cancel | POST `/api/runs/{id}/cancel` |
-| Retry failed job | POST `/api/runs/{id}/retry` |
+| Submit or inspect | Multipart POST `/api/runs`, GET `/api/runs/{id}` |
+| Follow progress | WebSocket `/api/runs/{id}/progress` with REST polling fallback |
+| Cancel or retry | POST `/api/runs/{id}/cancel` or `/api/runs/{id}/retry` |
 | Remove inactive job | DELETE `/api/runs/{id}` |
+| Begin or resume | POST `/api/uploads` with JSON fields name, size in bytes, lowercase sha256 and settings |
+| Append | POST `/api/uploads/{id}/parts?offset=N` with application/octet-stream, exactly the returned chunk size or remaining bytes |
+| Verify and queue | POST `/api/uploads/{id}/finish` |
 
-The worker checks cancellation at progress callbacks about every ten frames, then again after encoding. A running encoder can finish before cleanup. Storage and I/O errors get two automatic retries with two- and four-second delays. Invalid video fails immediately. Manual retry creates a fresh generation. Late acknowledgement allows redelivery after worker loss. Redis uses append-only persistence and a one-hour broker visibility timeout.
+For files over 4 MiB in a secure browser context, reopen the identical file with the same settings and start analysis again to resume. The API returns the next committed offset. A stale cursor returns 409. Finish reconstructs the clip on temporary disk, verifies its digest and probes the video before queueing it. If interrupted during finalization, check history before starting again. Smaller files use the existing multipart path.
 
-**Limits.** This setup has one Redis instance. Redis and S3 writes are separate, so a crash between writes can leave an orphan or a stranded job. Use a dedicated bucket, monitor queue age and reconcile stale jobs and objects. History display limits do not expire data. Set a retention policy appropriate for the deployment and remove old jobs through the API. No automatic bucket provisioning, high availability or autoscaling is configured.
-
-## Concurrent workload
-
-Two native Celery solo workers, FastAPI on loopback, Redis 8.10.3 and Garage 2.5.0 in Docker, Apple M5 with 24 GB RAM. Each client submitted the same 10-second, 150-frame sample at 416 px. Three rounds covered 45 jobs and 6,750 processed frames. Results represent a repeated clip under variable laptop load. They measure simultaneous execution and queueing on one host.
-
-| Clients | Peak active | Batch seconds | Combined frames/s | Queue wait s | End-to-end p50 s | End-to-end p95 s |
-|---:|---:|---:|---:|---:|---:|---:|
-| 1 | 1 | 6.28 | 23.90 | 0.01 | 6.20 | 6.20 |
-| 2 | 2 | 7.27 | 41.28 | 0.01 | 7.19 | 7.20 |
-| 4 | 2 | 17.87 | 33.58 | 3.25 | 13.33 | 17.80 |
-| 8 | 2 | 33.32 | 36.02 | 11.68 | 21.60 | 33.25 |
-
-The published workload predates authentication. A separate [two-client functional check](queue-auth-check.json) used authenticated HTTP and WebSockets during the UCSD evaluation and other concurrent work. Both jobs overlapped and passed event and video checks. This single batch took 75.33 seconds (3.98 combined frames/s) under heavy host load. It does not isolate authentication overhead. The two-client median throughput was 1.73× the single-client value. More submissions raised queue wait as the two workers saturated. Peak activity uses overlapping worker start and completion timestamps. Queue wait is the pooled median from creation to worker start. Other columns are medians of three batch measurements. End-to-end time spans submission through the completion message. Batch wall time also includes event checks, a 20-byte video range request and cleanup. Small batches make tail percentiles descriptive only.
-
-[All job records](../ui/src/load.json) include timestamps, latency, frame counts, event counts and WebSocket message counts. [The driver](../scripts/concurrency.py) checks input hashes, processed frames, expected event classes, directions and frame indices, and video range responses. It deletes its successful jobs. Use a disposable instance. Set client variables `VISIONFLOW_QUEUE_USER` and `VISIONFLOW_QUEUE_TOKEN` for an account provisioned above. The driver and browser test use these for HTTP and progress sockets.
+## Verification
 
 ```sh
 uv sync --frozen --extra queue --extra onnx
-.venv/bin/python -m scripts.concurrency http://127.0.0.1:8011 --clients 1 2 4 8 8 4 2 1 2 4 1 8
-QUEUE_URL=http://127.0.0.1:8011/ node ui/queue-smoke.mjs
+PATH="$PWD/.venv/bin:$PATH" bash scripts/queue_check.sh
 ```
 
-For native execution, build the UI and set the same bucket variables plus `VISIONFLOW_REDIS_URL` for a dedicated Redis instance. Use `VISIONFLOW_SINGLE_ENCODER=1`. Run `.venv/bin/python -m uvicorn visionflow.cluster:app --port 8011` and one `.venv/bin/celery -A visionflow.queue:celery worker --pool=solo --concurrency=1 -n vf1@%h` per worker with unique names. To exercise cancellation and fault injection against isolated services run `VISIONFLOW_TEST_QUEUE=1 .venv/bin/python -m pytest -q tests/test_queue.py`. Frontend smoke tests need the [UI dependencies and Playwright Chromium](build.md).
+The queue CI job uses this same command on pull requests and pushes to main. It starts disposable Redis and Garage containers on randomly assigned loopback ports. Tests exercise storage faults, concurrent admission, interrupted uploads, session revocation, cancellation, retention and real ONNX inference. The recovery test kills the first worker, advances the stalled job timestamp past its lease, then checks replacement output, byte ranges and deletion. Only run the opt-in tests directly against empty, disposable services.
+
+For native execution, build the UI and set the bucket variables, `VISIONFLOW_SINGLE_ENCODER=1` and `VISIONFLOW_REDIS_URL`. Run `python -m uvicorn visionflow.cluster:app --port 8011`, `python -m visionflow.maintenance` and one `celery -A visionflow.queue:celery worker --pool=solo --concurrency=1 -n vf1@%h` per worker with unique names. Use the project virtual environment.
+
+## Concurrent workload
+
+Two native Celery solo workers, FastAPI on loopback, Redis 8.10.3 and Garage 2.5.0 in Docker on Apple M5. Each client used its own authenticated account for HTTP and WebSocket progress. The two clips share the same scene and 416 px detector settings. Three rounds per clip covered 90 jobs and 9,450 frames under variable laptop load.
+
+| Clip | Clients | Peak active | Batch s | Combined frames/s | Queue wait s | End-to-end p50 s | End-to-end p95 s |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 10 s | 1 | 1 | 7.37 | 20.35 | 0.06 | 7.27 | 7.27 |
+| 10 s | 2 | 2 | 7.37 | 40.71 | 0.23 | 7.27 | 7.28 |
+| 10 s | 4 | 2 | 13.54 | 44.32 | 3.46 | 10.18 | 13.44 |
+| 10 s | 8 | 2 | 29.00 | 41.38 | 11.13 | 18.13 | 28.89 |
+| 4 s | 1 | 1 | 1.96 | 30.55 | 0.24 | 1.89 | 1.89 |
+| 4 s | 2 | 2 | 2.02 | 59.39 | 0.18 | 1.95 | 1.95 |
+| 4 s | 4 | 2 | 5.53 | 43.44 | 1.21 | 4.09 | 5.44 |
+| 4 s | 8 | 2 | 11.01 | 43.59 | 3.84 | 6.04 | 10.74 |
+
+The full 960 × 540 clip contains 150 frames and 1,879,122 bytes. The 480 × 270 excerpt contains 60 frames and 256,003 bytes. At eight clients, two workers stayed busy while median wait rose to 11.13 seconds for the full clip and 3.84 seconds for the excerpt. Queue wait pools individual creation-to-start intervals. Other columns give medians of three batches. End-to-end latency runs from submission to the completion message. Batch time includes validation and deletion. The p95 values describe small samples. Host load varied and other tests ran during some batches, so these measurements cannot isolate the cost of authentication.
+
+The [driver](../scripts/concurrency.py) checks the input digest, frame count, event bounds and a 20-byte video range. It also compares the full clip’s crossing classes, directions and frames with the bundled reference. Inspect the [full clip records](../ui/src/load.json), [short clip records](../ui/src/load-short.json), [replay](../ui/src/queue-replay.json) or [earlier unauthenticated data](queue-legacy.json).
+
+To reproduce the workload, use a disposable deployment. Set the client variable `VISIONFLOW_BENCH_USERS` privately to a JSON object mapping eight different usernames to their private tokens. The driver cycles through the configured accounts. To run with one account instead, set `VISIONFLOW_QUEUE_USER` and `VISIONFLOW_QUEUE_TOKEN`. The browser smoke test uses that single-account pair and requires [Playwright Chromium](build.md).
+
+```sh
+python -m scripts.concurrency http://127.0.0.1:8011 --clients 4 2 1 8 8 4 2 1 1 2 4 8 --output .cache/full.json --trace .cache/replay.json
+python -m scripts.concurrency http://127.0.0.1:8011 --clients 4 2 1 8 8 4 2 1 1 2 4 8 --short --output .cache/short.json
+QUEUE_URL=http://127.0.0.1:8011/ node ui/queue-smoke.mjs
+```

@@ -46,6 +46,7 @@ import "./studio.css";
 import { Report } from "./Report";
 import study from "./thresholds.json";
 import { Benchmarks } from "./Benchmarks";
+import { QueryPanel } from "./QueryPanel";
 const repo = "https://github.com/cyash24f3/VisionFlow";
 function SymbolMark() {
   return (
@@ -249,6 +250,14 @@ function Inspector({
                   />
                 </label>
               </div>
+              <label className="adv-toggle">
+                <input
+                  type="checkbox"
+                  checked={!!c.two_stage}
+                  onChange={(e) => update({ two_stage: e.target.checked })}
+                />
+                <span>Two-stage ByteTrack low-confidence recovery</span>
+              </label>
             </>
           )}
         </div>
@@ -687,7 +696,7 @@ export function Studio(props: Workspace) {
         <span className="connection" role="status">
           <i
             className={
-              health === "Offline"
+              health === "Offline" || health === "Queue offline"
                 ? "off"
                 : health === "Checking"
                   ? "checking"
@@ -820,6 +829,12 @@ export function Studio(props: Workspace) {
               selected={selected}
               choose={choose}
             />
+            <QueryPanel
+              key={"q-" + (result?.key || "none")}
+              result={result}
+              choose={choose}
+              seek={(t) => jump.current(t)}
+            />
             <div className="restore">
               {!busy && mode === "local" && !recorded && (
                 <button onClick={saved}>
@@ -861,7 +876,9 @@ export function Studio(props: Workspace) {
             ? "WebAssembly · On device"
             : mode === "server"
               ? "Server CPU"
-              : "Local CPU"}
+              : health.startsWith("Queue")
+                ? "Worker CPU"
+                : "Local CPU"}
         </span>
         <span>
           <LockKeyhole />

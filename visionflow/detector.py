@@ -19,6 +19,7 @@ class Config(BaseModel):
     confidence: float = Field(0.3, ge=0.05, le=0.95)
     size: Literal[320, 416, 640] = 416
     classes: list[Label] = Field(default_factory=lambda: list(CLASSES), min_length=1, max_length=6)
+    two_stage: bool = False
 
 
 class Detector:

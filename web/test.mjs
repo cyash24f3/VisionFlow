@@ -35,3 +35,40 @@ test("pedestrian settings keep a lower-overlap track after 12 missed frames", ()
   assert.equal(step(13, 15).direction, "left_to_right");
   assert.equal(step(27, 15).id, 2);
 });
+test("kalman prediction bridges brief occlusion and two-stage recovers low-conf detections without spurious births", () => {
+  const t = new Tracker({
+    track_iou: 0.2,
+    max_missing: 10,
+    two_stage: true,
+    confidence: 0.3,
+  });
+  // Establish rightward velocity of +4 px/frame.
+  assert.equal(
+    t.update(0, [{ label: "person", score: 0.8, box: [10, 0, 30, 40] }], 50, 2)[0]
+      .id,
+    1,
+  );
+  assert.equal(
+    t.update(1, [{ label: "person", score: 0.8, box: [14, 0, 34, 40] }], 50, 2)[0]
+      .id,
+    1,
+  );
+  assert.equal(
+    t.update(2, [{ label: "person", score: 0.8, box: [18, 0, 38, 40] }], 50, 2)[0]
+      .id,
+    1,
+  );
+  // Frame 3: target drops to low confidence (0.12) while a spurious low-conf detection appears elsewhere.
+  const recovered = t.update(
+    3,
+    [
+      { label: "person", score: 0.12, box: [22, 0, 42, 40] },
+      { label: "person", score: 0.12, box: [200, 0, 220, 40] },
+    ],
+    50,
+    2,
+  );
+  assert.equal(recovered.length, 1);
+  assert.equal(recovered[0].id, 1);
+  assert.equal(t.created, 1);
+});

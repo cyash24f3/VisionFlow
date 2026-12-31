@@ -7,12 +7,14 @@ from datetime import UTC, datetime
 from functools import lru_cache
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from threading import Event, Thread
+from time import time
 from uuid import uuid4
 
 import boto3
 from botocore.config import Config as S3Config
 from botocore.exceptions import BotoCoreError, ClientError
-from celery import Celery
+from celery import Celery, signals
 from redis import Redis, WatchError
 
 from .cpu import CpuDetector
@@ -21,7 +23,22 @@ from .pipeline import process
 from .video import InvalidVideo
 
 URL = os.environ["VISIONFLOW_REDIS_URL"]
-ACTIVE = {"processing", "queued", "retrying"}
+ACTIVE = {"uploading", "pending", "processing", "queued", "retrying"}
+INFLIGHT = "vf:active"
+WORKERS = "vf:workers"
+
+
+def setting(name, default):
+    value = int(os.getenv("VISIONFLOW_" + name, str(default)))
+    if value < 1:
+        raise ValueError(f"{name} must be positive")
+    return value
+
+
+class Capacity(Exception):
+    """Admission failed before any source was stored."""
+
+
 INDEX = "vf:runs"
 celery = Celery("visionflow", broker=URL)
 celery.conf.update(
@@ -45,6 +62,8 @@ class Superseded(Exception):
 class Jobs:
     def __init__(self):
         self.db = Redis.from_url(URL, decode_responses=True, socket_timeout=5)
+        self.capacity = setting("CAPACITY", 64)
+        self.quota = setting("USER_LIMIT", 8)
         self.bucket = os.environ["VISIONFLOW_BUCKET"]
         self.s3 = boto3.client(
             "s3",
@@ -57,10 +76,28 @@ class Jobs:
             ),
         )
 
-    def ready(self):
-        self.db.ping()
+    def worker_count(self):
+        return self.db.zcount(WORKERS, time() - 15, "+inf")
+
+    def health(self):
         self.s3.head_bucket(Bucket=self.bucket)
-        return True
+        self.db.zremrangebyscore(WORKERS, "-inf", time() - 300)
+        beats = self.db.zrevrange(WORKERS, 0, -1, withscores=True)
+        ages = [max(0, round(time() - stamp, 2)) for _, stamp in beats]
+        count = self.worker_count()
+        dispatcher = bool(self.db.exists("vf:dispatcher"))
+        return dict(
+            workers=count,
+            heartbeat_s=ages,
+            dispatcher=dispatcher,
+            ready=bool(count and dispatcher),
+            active=self.db.scard(INFLIGHT),
+            capacity=self.capacity,
+            broker_depth=self.db.llen("visionflow"),
+        )
+
+    def ready(self):
+        return self.health()["ready"]
 
     def get(self, key):
         raw = self.db.get("vf:job:" + key)
@@ -88,8 +125,23 @@ class Jobs:
                         row.get(k) != v for k, v in (expected or {}).items()
                     ):
                         raise Superseded
+                    was_active = row.get("status") in ACTIVE
                     row.update(updates)
+                    row.update(updated=now(), revision=uuid4().hex)
+                    user_set = INFLIGHT + ":" + row["owner"]
+                    if row["status"] in ACTIVE and not was_active:
+                        pipe.watch(INFLIGHT, user_set)
+                        if pipe.scard(user_set) >= self.quota:
+                            raise Capacity("User job limit reached.")
+                        if pipe.scard(INFLIGHT) >= self.capacity:
+                            raise Capacity("Queue at capacity.")
                     pipe.multi()
+                    if row["status"] in ACTIVE:
+                        pipe.sadd(INFLIGHT, key)
+                        pipe.sadd(user_set, key)
+                    else:
+                        pipe.srem(INFLIGHT, key)
+                        pipe.srem(user_set, key)
                     if not raw:
                         pipe.zadd(INDEX + ":" + row["owner"], {key: datetime.now(UTC).timestamp()})
                     if row["status"] == "deleted":
@@ -117,7 +169,6 @@ class Jobs:
             logging.exception("Object cleanup failed for %s", name)
 
     def submit(self, key, name, path, frames, config, *, user):
-        self.put(key + "/source", path)
         self.change(
             key,
             {None},
@@ -128,43 +179,68 @@ class Jobs:
             total=frames,
             settings=config.model_dump(),
             status="pending",
+            done=0,
         )
+        self.put(key + "/source", path)
         return self.dispatch(key, "pending")
 
-    def dispatch(self, key, previous="failed"):
-        generation = uuid4().hex
-        row = self.change(
+    def dispatch(self, key, previous="failed", expected=None):
+        return self.change(
             key,
             {previous},
+            expected,
             status="queued",
-            generation=generation,
+            generation=uuid4().hex,
             done=0,
             attempt=0,
             error=None,
             started=None,
             finished=None,
+            delivery=None,
+            reserved=0,
+            due=0,
+            waiting_since=now(),
+            parts=[],
         )
-        try:
-            analyze.apply_async(args=(key, generation), task_id=generation, retry=False)
-        except Exception:
-            logging.exception("Queue publish failed")
+
+    def recover(self, row):
+        expected = {"revision": row["revision"]}
+        if row["attempt"] >= 2:
             return self.change(
-                key,
-                {"queued"},
-                {"generation": generation},
+                row["id"],
+                {"processing"},
+                expected,
                 status="failed",
-                error="Queue unavailable. Retry this run.",
                 finished=now(),
+                error="Worker stopped reporting progress.",
             )
-        return row
+        return self.change(
+            row["id"],
+            {"processing"},
+            expected,
+            status="retrying",
+            attempt=row["attempt"] + 1,
+            done=0,
+            reserved=0,
+            due=0,
+            generation=uuid4().hex,
+            delivery=None,
+            waiting_since=now(),
+        )
 
     def cancel(self, key):
         row = self.change(key, ACTIVE, status="cancelled", finished=now())
         self.cleanup(key + "/source")
         return row
 
-    def remove(self, key):
-        self.change(key, {"complete", "cancelled", "failed", "deleting"}, status="deleting")
+    def abandon(self, key, status, expected):
+        self.change(key, {status}, expected, status="deleting")
+        self.remove(key)
+
+    def remove(self, key, expected=None):
+        self.change(
+            key, {"complete", "cancelled", "failed", "deleting"}, expected, status="deleting"
+        )
         for page in self.s3.get_paginator("list_objects_v2").paginate(
             Bucket=self.bucket, Prefix=key + "/"
         ):
@@ -190,8 +266,7 @@ def execute(jobs, key, generation, redelivered=False):
     delivery = uuid4().hex
     owner = {"generation": generation, "delivery": delivery}
     allowed = {"queued", "retrying"}
-    if redelivered:
-        allowed.add("processing")
+    # Broker redelivery never steals a live lease. Only the dispatcher recovers stalled jobs.
     row = jobs.change(
         key,
         allowed,
@@ -206,6 +281,7 @@ def execute(jobs, key, generation, redelivered=False):
         jobs.change(key, {"processing"}, owner, done=done)
 
     uploaded = []
+    committing = False
     try:
         with TemporaryDirectory(prefix="visionflow-") as tmp:
             folder = Path(tmp)
@@ -219,6 +295,7 @@ def execute(jobs, key, generation, redelivered=False):
                 obj = f"{key}/{delivery}/{name}"
                 uploaded.append(obj)
                 jobs.put(obj, folder / name)
+            committing = True
             jobs.change(
                 key,
                 {"processing"},
@@ -230,13 +307,26 @@ def execute(jobs, key, generation, redelivered=False):
             )
             uploaded.clear()
             jobs.cleanup(key + "/source")
-    except Superseded:
-        raise
     except Exception as exc:
+        if committing:
+            # Redis may have committed completion before losing the response.
+            # Only the sweeper can safely clean this delivery now.
+            uploaded.clear()
+            raise
+        if isinstance(exc, Superseded):
+            raise
         logging.exception("Video job %s failed", key)
         if isinstance(exc, (BotoCoreError, ClientError, OSError)) and row["attempt"] < 2:
             jobs.change(
-                key, {"processing"}, owner, status="retrying", attempt=row["attempt"] + 1, done=0
+                key,
+                {"processing"},
+                owner,
+                status="retrying",
+                attempt=row["attempt"] + 1,
+                done=0,
+                reserved=0,
+                due=time() + 2 ** (row["attempt"] + 1),
+                waiting_since=now(),
             )
             return 2 ** (row["attempt"] + 1)
         error = (
@@ -251,11 +341,40 @@ def execute(jobs, key, generation, redelivered=False):
     return None
 
 
-@celery.task(bind=True, max_retries=2)
-def analyze(self, key, generation):
+@celery.task
+def analyze(key, generation):
     try:
-        delay = execute(Jobs(), key, generation, self.request.delivery_info.get("redelivered"))
+        jobs = Jobs()
+        row = jobs.get(key)
+        if not row or row.get("due", 0) > time():
+            # A duplicate from the prior attempt arrived during backoff.
+            return
+        execute(jobs, key, generation)
     except Superseded:
         return
-    if delay:
-        raise self.retry(countdown=delay)
+
+
+_shutdown = Event()
+_identity = uuid4().hex
+
+
+@signals.worker_ready.connect
+def worker_ready(sender, **kwargs):
+    # The supported solo pool is busy during inference, including long encodes.
+    def beat():
+        jobs = Jobs()
+        while not _shutdown.is_set():
+            try:
+                detector()
+                jobs.db.zadd(WORKERS, {_identity: time()})
+            except Exception:
+                logging.exception("Worker not ready")
+            _shutdown.wait(5)
+
+    Thread(target=beat, daemon=True).start()
+
+
+@signals.worker_shutdown.connect
+def worker_stopped(**kwargs):
+    _shutdown.set()
+    Redis.from_url(URL, socket_timeout=2).zrem(WORKERS, _identity)

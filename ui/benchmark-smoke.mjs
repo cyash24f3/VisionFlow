@@ -76,6 +76,20 @@ try {
       });
     await button("Queue").click();
     await dialog.getByRole("table", { name: "Queue latency" }).waitFor();
+    const replay = dialog.getByRole("region", { name: "Recorded queue" });
+    assert.equal(await replay.getByRole("progressbar").count(), 4);
+    await button("Play replay").click();
+    await button("Pause replay").click();
+    await replay.getByRole("slider").press("End");
+    assert.equal(
+      await replay.getByText("complete", { exact: true }).count(),
+      4,
+    );
+    await button("480 × 270 · 4 s").click();
+    assert.equal(
+      await dialog.evaluate((el) => el.scrollWidth - el.clientWidth),
+      0,
+    );
     const [file] = await Promise.all([
       page.waitForEvent("download"),
       dialog.getByRole("link", { name: "Results JSON" }).click(),
@@ -100,6 +114,11 @@ try {
     await button("Isolate track").getAttribute("aria-pressed"),
     "false",
   );
+  const querySection = page.getByRole("region", { name: "Ask video" });
+  await querySection.getByRole("button", { name: "Summary" }).click();
+  assert.match(await querySection.innerText(), /2 crossings/);
+  await querySection.locator(".query-evidence button").first().click();
+  assert.match(await page.locator(".snippet").innerText(), /Frame 22/);
   await button("Pedestrian preset").click();
   assert.equal(await page.locator("#confidence").inputValue(), "10");
   await page.getByRole("button", { name: /Advanced settings/ }).click();

@@ -61,7 +61,9 @@ def summarize(events, truth):
 def evaluate(root, profile, truth):
     detector = CpuDetector()
     config = Config(size=profile["size"], confidence=profile["confidence"], classes=["person"])
-    tracker = Tracker(track_iou=profile["track_iou"], max_missing=profile["max_missing"])
+    tracker = Tracker(
+        motion=False, track_iou=profile["track_iou"], max_missing=profile["max_missing"]
+    )
     digest = hashlib.sha256()
     events = []
     for index in range(2000):

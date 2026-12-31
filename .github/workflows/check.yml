@@ -40,3 +40,18 @@ jobs:
         run: python scripts/container_check.py visionflow:server
       - name: Recover Postgres records and artifacts with a new empty app disk
         run: python scripts/postgres_check.py visionflow:server
+
+  queue:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install uv==0.12.1
+      - run: uv sync --frozen --extra queue --extra onnx
+      - name: Exercise Redis, Garage S3, dispatcher and Celery with real inference
+        run: PATH="$PWD/.venv/bin:$PATH" bash scripts/queue_check.sh

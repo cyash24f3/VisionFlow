@@ -1,0 +1,689 @@
+[
+  {
+    "clients": 4,
+    "accounts": 4,
+    "clip": "short.mp4",
+    "bytes": 256003,
+    "width": 480,
+    "height": 270,
+    "seconds": 4.0,
+    "max_active": 2,
+    "wall_s": 4.024,
+    "frames_per_s": 59.641,
+    "p50_s": 2.998,
+    "p95_s": 3.95,
+    "jobs": [
+      {
+        "created": "2026-12-30T12:07:15.785551+00:00",
+        "started": "2026-12-30T12:07:15.911623+00:00",
+        "finished": "2026-12-30T12:07:17.810504+00:00",
+        "latency_s": 2.066,
+        "frames": 60,
+        "events": 1,
+        "messages": 12,
+        "queue_s": 0.126,
+        "processing_s": 1.83023
+      },
+      {
+        "created": "2026-12-30T12:07:15.782311+00:00",
+        "started": "2026-12-30T12:07:15.910245+00:00",
+        "finished": "2026-12-30T12:07:17.737723+00:00",
+        "latency_s": 1.992,
+        "frames": 60,
+        "events": 1,
+        "messages": 12,
+        "queue_s": 0.128,
+        "processing_s": 1.75766
+      },
+      {
+        "created": "2026-12-30T12:07:15.774143+00:00",
+        "started": "2026-12-30T12:07:17.961379+00:00",
+        "finished": "2026-12-30T12:07:19.676584+00:00",
+        "latency_s": 3.931,
+        "frames": 60,
+        "events": 1,
+        "messages": 12,
+        "queue_s": 2.187,
+        "processing_s": 1.64451
+      },
+      {
+        "created": "2026-12-30T12:07:15.778225+00:00",
+        "started": "2026-12-30T12:07:17.959268+00:00",
+        "finished": "2026-12-30T12:07:19.698478+00:00",
+        "latency_s": 3.953,
+        "frames": 60,
+        "events": 1,
+        "messages": 12,
+        "queue_s": 2.181,
+        "processing_s": 1.67082
+      }
+    ]
+  },
+  {
+    "clients": 2,
+    "accounts": 2,
+    "clip": "short.mp4",
+    "bytes": 256003,
+    "width": 480,
+    "height": 270,
+    "seconds": 4.0,
+    "max_active": 2,
+    "wall_s": 2.021,
+    "frames_per_s": 59.386,
+    "p50_s": 1.95,
+    "p95_s": 1.952,
+    "jobs": [
+      {
+        "created": "2026-12-30T12:07:19.837113+00:00",
+        "started": "2026-12-30T12:07:20.016381+00:00",
+        "finished": "2026-12-30T12:07:21.764483+00:00",
+        "latency_s": 1.952,
+        "frames": 60,
+        "events": 1,
+        "messages": 12,
+        "queue_s": 0.179,
+        "processing_s": 1.67195
+      },
+      {
+        "created": "2026-12-30T12:07:19.841725+00:00",
+        "started": "2026-12-30T12:07:20.014089+00:00",
+        "finished": "2026-12-30T12:07:21.762272+00:00",
+        "latency_s": 1.947,
+        "frames": 60,
+        "events": 1,
+        "messages": 12,
+        "queue_s": 0.172,
+        "processing_s": 1.67439
+      }
+    ]
+  },
+  {
+    "clients": 1,
+    "accounts": 1,
+    "clip": "short.mp4",
+    "bytes": 256003,
+    "width": 480,
+    "height": 270,
+    "seconds": 4.0,
+    "max_active": 1,
+    "wall_s": 1.949,
+    "frames_per_s": 30.783,
+    "p50_s": 1.877,
+    "p95_s": 1.877,
+    "jobs": [
+      {
+        "created": "2026-12-30T12:07:21.896886+00:00",
+        "started": "2026-12-30T12:07:22.067560+00:00",
+        "finished": "2026-12-30T12:07:23.753999+00:00",
+        "latency_s": 1.877,
+        "frames": 60,
+        "events": 1,
+        "messages": 12,
+        "queue_s": 0.171,
+        "processing_s": 1.57763
+      }
+    ]
+  },
+  {
+    "clients": 8,
+    "accounts": 8,
+    "clip": "short.mp4",
+    "bytes": 256003,
+    "width": 480,
+    "height": 270,
+    "seconds": 4.0,
+    "max_active": 2,
+    "wall_s": 9.2,
+    "frames_per_s": 52.174,
+    "p50_s": 5.307,
+    "p95_s": 9.057,
+    "jobs": [
+      {
+        "created": "2026-12-30T12:07:23.931720+00:00",
+        "started": "2026-12-30T12:07:30.330479+00:00",
+        "finished": "2026-12-30T12:07:32.991940+00:00",
+        "latency_s": 9.126,
+        "frames": 60,
+        "events": 1,
+        "messages": 12,
+        "queue_s": 6.399,
+        "processing_s": 2.58924
+      },
+      {
+        "created": "2026-12-30T12:07:23.924774+00:00",
+        "started": "2026-12-30T12:07:30.327971+00:00",
+        "finished": "2026-12-30T12:07:32.792020+00:00",
+        "latency_s": 8.929,
+        "frames": 60,
+        "events": 1,
+        "messages": 12,
+        "queue_s": 6.403,
+        "processing_s": 2.38309
+      },
+      {
+        "created": "2026-12-30T12:07:23.901381+00:00",
+        "started": "2026-12-30T12:07:28.263401+00:00",
+        "finished": "2026-12-30T12:07:30.126499+00:00",
+        "latency_s": 6.259,
+        "frames": 60,
+        "events": 1,
+        "messages": 12,
+        "queue_s": 4.362,
+        "processing_s": 1.7953
+      },
+      {
+        "created": "2026-12-30T12:07:23.910458+00:00",
+        "started": "2026-12-30T12:07:28.261380+00:00",
+        "finished": "2026-12-30T12:07:30.152947+00:00",
+        "latency_s": 6.285,
+        "frames": 60,
+        "events": 1,
+        "messages": 12,
+        "queue_s": 4.351,
+        "processing_s": 1.78921
+      },
+      {
+        "created": "2026-12-30T12:07:23.905917+00:00",
+        "started": "2026-12-30T12:07:26.464705+00:00",
+        "finished": "2026-12-30T12:07:28.222497+00:00",
+        "latency_s": 4.355,
+        "frames": 60,
+        "events": 1,
+        "messages": 12,
+        "queue_s": 2.559,
+        "processing_s": 1.68788
+      },
+      {
+        "created": "2026-12-30T12:07:23.915431+00:00",
+        "started": "2026-12-30T12:07:24.121263+00:00",
+        "finished": "2026-12-30T12:07:26.359969+00:00",
+        "latency_s": 2.491,
+        "frames": 60,
+        "events": 1,
+        "messages": 12,
+        "queue_s": 0.206,
+        "processing_s": 2.16802
+      },
+      {
+        "created": "2026-12-30T12:07:23.934495+00:00",
+        "started": "2026-12-30T12:07:26.462363+00:00",
+        "finished": "2026-12-30T12:07:28.223761+00:00",
+        "latency_s": 4.355,
+        "frames": 60,
+        "events": 1,
+        "messages": 12,
+        "queue_s": 2.528,
+        "processing_s": 1.68942
+      },
+      {
+        "created": "2026-12-30T12:07:23.921726+00:00",
+        "started": "2026-12-30T12:07:24.120102+00:00",
+        "finished": "2026-12-30T12:07:26.361840+00:00",
+        "latency_s": 2.492,
+        "frames": 60,
+        "events": 1,
+        "messages": 12,
+        "queue_s": 0.198,
+        "processing_s": 2.12843
+      }
+    ]
+  },
+  {
+    "clients": 8,
+    "accounts": 8,
+    "clip": "short.mp4",
+    "bytes": 256003,
+    "width": 480,
+    "height": 270,
+    "seconds": 4.0,
+    "max_active": 2,
+    "wall_s": 11.519,
+    "frames_per_s": 41.67,
+    "p50_s": 7.503,
+    "p95_s": 11.431,
+    "jobs": [
+      {
+        "created": "2026-12-30T12:07:33.179342+00:00",
+        "started": "2026-12-30T12:07:42.150596+00:00",
+        "finished": "2026-12-30T12:07:44.525062+00:00",
+        "latency_s": 11.414,
+        "frames": 60,
+        "events": 1,
+        "messages": 12,
+        "queue_s": 8.971,
+        "processing_s": 2.29771
+      },
+      {
+        "created": "2026-12-30T12:07:33.167657+00:00",
+        "started": "2026-12-30T12:07:42.147504+00:00",
+        "finished": "2026-12-30T12:07:44.551390+00:00",
+        "latency_s": 11.44,
+        "frames": 60,
+        "events": 1,
+        "messages": 12,
+        "queue_s": 8.98,
+        "processing_s": 2.32409
+      },
+      {
+        "created": "2026-12-30T12:07:33.194124+00:00",
+        "started": "2026-12-30T12:07:39.340878+00:00",
+        "finished": "2026-12-30T12:07:41.937897+00:00",
+        "latency_s": 8.828,
+        "frames": 60,
+        "events": 1,
+        "messages": 12,
+        "queue_s": 6.147,
+        "processing_s": 2.49282
+      },
+      {
+        "created": "2026-12-30T12:07:33.199652+00:00",
+        "started": "2026-12-30T12:07:39.338722+00:00",
+        "finished": "2026-12-30T12:07:41.932114+00:00",
+        "latency_s": 8.821,
+        "frames": 60,
+        "events": 1,
+        "messages": 12,
+        "queue_s": 6.139,
+        "processing_s": 2.4927
+      },
+      {
+        "created": "2026-12-30T12:07:33.198225+00:00",
+        "started": "2026-12-30T12:07:36.515678+00:00",
+        "finished": "2026-12-30T12:07:39.280188+00:00",
+        "latency_s": 6.168,
+        "frames": 60,
+        "events": 1,
+        "messages": 12,
+        "queue_s": 3.317,
+        "processing_s": 2.66492
+      },
+      {
+        "created": "2026-12-30T12:07:33.176095+00:00",
+        "started": "2026-12-30T12:07:33.427448+00:00",
+        "finished": "2026-12-30T12:07:36.281130+00:00",
+        "latency_s": 3.172,
+        "frames": 60,
+        "events": 1,
+        "messages": 12,
+        "queue_s": 0.251,
+        "processing_s": 2.7659
+      },
+      {
+        "created": "2026-12-30T12:07:33.190083+00:00",
+        "started": "2026-12-30T12:07:36.512138+00:00",
+        "finished": "2026-12-30T12:07:39.298292+00:00",
+        "latency_s": 6.185,
+        "frames": 60,
+        "events": 1,
+        "messages": 12,
+        "queue_s": 3.322,
+        "processing_s": 2.68633
+      },
+      {
+        "created": "2026-12-30T12:07:33.160972+00:00",
+        "started": "2026-12-30T12:07:33.424625+00:00",
+        "finished": "2026-12-30T12:07:36.371318+00:00",
+        "latency_s": 3.261,
+        "frames": 60,
+        "events": 1,
+        "messages": 12,
+        "queue_s": 0.264,
+        "processing_s": 2.73787
+      }
+    ]
+  },
+  {
+    "clients": 4,
+    "accounts": 4,
+    "clip": "short.mp4",
+    "bytes": 256003,
+    "width": 480,
+    "height": 270,
+    "seconds": 4.0,
+    "max_active": 2,
+    "wall_s": 6.369,
+    "frames_per_s": 37.682,
+    "p50_s": 4.598,
+    "p95_s": 6.26,
+    "jobs": [
+      {
+        "created": "2026-12-30T12:07:44.712994+00:00",
+        "started": "2026-12-30T12:07:48.046351+00:00",
+        "finished": "2026-12-30T12:07:50.971573+00:00",
+        "latency_s": 6.292,
+        "frames": 60,
+        "events": 1,
+        "messages": 12,
+        "queue_s": 3.333,
+        "processing_s": 2.79984
+      },
+      {
+        "created": "2026-12-30T12:07:44.728728+00:00",
+        "started": "2026-12-30T12:07:47.783382+00:00",
+        "finished": "2026-12-30T12:07:50.754404+00:00",
+        "latency_s": 6.076,
+        "frames": 60,
+        "events": 1,
+        "messages": 12,
+        "queue_s": 3.055,
+        "processing_s": 2.81647
+      },
+      {
+        "created": "2026-12-30T12:07:44.723714+00:00",
+        "started": "2026-12-30T12:07:44.959394+00:00",
+        "finished": "2026-12-30T12:07:47.799777+00:00",
+        "latency_s": 3.121,
+        "frames": 60,
+        "events": 1,
+        "messages": 12,
+        "queue_s": 0.236,
+        "processing_s": 2.75855
+      },
+      {
+        "created": "2026-12-30T12:07:44.718545+00:00",
+        "started": "2026-12-30T12:07:44.956776+00:00",
+        "finished": "2026-12-30T12:07:47.748028+00:00",
+        "latency_s": 3.069,
+        "frames": 60,
+        "events": 1,
+        "messages": 12,
+        "queue_s": 0.238,
+        "processing_s": 2.71103
+      }
+    ]
+  },
+  {
+    "clients": 2,
+    "accounts": 2,
+    "clip": "short.mp4",
+    "bytes": 256003,
+    "width": 480,
+    "height": 270,
+    "seconds": 4.0,
+    "max_active": 2,
+    "wall_s": 3.275,
+    "frames_per_s": 36.638,
+    "p50_s": 3.146,
+    "p95_s": 3.194,
+    "jobs": [
+      {
+        "created": "2026-12-30T12:07:51.146713+00:00",
+        "started": "2026-12-30T12:07:51.361467+00:00",
+        "finished": "2026-12-30T12:07:54.303142+00:00",
+        "latency_s": 3.199,
+        "frames": 60,
+        "events": 1,
+        "messages": 12,
+        "queue_s": 0.215,
+        "processing_s": 2.84614
+      },
+      {
+        "created": "2026-12-30T12:07:51.141303+00:00",
+        "started": "2026-12-30T12:07:51.359709+00:00",
+        "finished": "2026-12-30T12:07:54.198060+00:00",
+        "latency_s": 3.094,
+        "frames": 60,
+        "events": 1,
+        "messages": 12,
+        "queue_s": 0.218,
+        "processing_s": 2.74694
+      }
+    ]
+  },
+  {
+    "clients": 1,
+    "accounts": 1,
+    "clip": "short.mp4",
+    "bytes": 256003,
+    "width": 480,
+    "height": 270,
+    "seconds": 4.0,
+    "max_active": 1,
+    "wall_s": 2.275,
+    "frames_per_s": 26.372,
+    "p50_s": 2.203,
+    "p95_s": 2.203,
+    "jobs": [
+      {
+        "created": "2026-12-30T12:07:54.446149+00:00",
+        "started": "2026-12-30T12:07:54.685036+00:00",
+        "finished": "2026-12-30T12:07:56.626799+00:00",
+        "latency_s": 2.203,
+        "frames": 60,
+        "events": 1,
+        "messages": 12,
+        "queue_s": 0.239,
+        "processing_s": 1.87284
+      }
+    ]
+  },
+  {
+    "clients": 1,
+    "accounts": 1,
+    "clip": "short.mp4",
+    "bytes": 256003,
+    "width": 480,
+    "height": 270,
+    "seconds": 4.0,
+    "max_active": 1,
+    "wall_s": 1.964,
+    "frames_per_s": 30.553,
+    "p50_s": 1.889,
+    "p95_s": 1.889,
+    "jobs": [
+      {
+        "created": "2026-12-30T12:07:56.761953+00:00",
+        "started": "2026-12-30T12:07:57.010117+00:00",
+        "finished": "2026-12-30T12:07:58.629409+00:00",
+        "latency_s": 1.889,
+        "frames": 60,
+        "events": 1,
+        "messages": 12,
+        "queue_s": 0.248,
+        "processing_s": 1.55172
+      }
+    ]
+  },
+  {
+    "clients": 2,
+    "accounts": 2,
+    "clip": "short.mp4",
+    "bytes": 256003,
+    "width": 480,
+    "height": 270,
+    "seconds": 4.0,
+    "max_active": 2,
+    "wall_s": 1.869,
+    "frames_per_s": 64.212,
+    "p50_s": 1.775,
+    "p95_s": 1.795,
+    "jobs": [
+      {
+        "created": "2026-12-30T12:07:58.774313+00:00",
+        "started": "2026-12-30T12:07:58.797961+00:00",
+        "finished": "2026-12-30T12:08:00.500119+00:00",
+        "latency_s": 1.753,
+        "frames": 60,
+        "events": 1,
+        "messages": 12,
+        "queue_s": 0.024,
+        "processing_s": 1.63284
+      },
+      {
+        "created": "2026-12-30T12:07:58.769423+00:00",
+        "started": "2026-12-30T12:07:58.795239+00:00",
+        "finished": "2026-12-30T12:08:00.544298+00:00",
+        "latency_s": 1.797,
+        "frames": 60,
+        "events": 1,
+        "messages": 12,
+        "queue_s": 0.026,
+        "processing_s": 1.68164
+      }
+    ]
+  },
+  {
+    "clients": 4,
+    "accounts": 4,
+    "clip": "short.mp4",
+    "bytes": 256003,
+    "width": 480,
+    "height": 270,
+    "seconds": 4.0,
+    "max_active": 2,
+    "wall_s": 5.525,
+    "frames_per_s": 43.442,
+    "p50_s": 4.087,
+    "p95_s": 5.437,
+    "jobs": [
+      {
+        "created": "2026-12-30T12:08:00.685294+00:00",
+        "started": "2026-12-30T12:08:03.441659+00:00",
+        "finished": "2026-12-30T12:08:06.095392+00:00",
+        "latency_s": 5.44,
+        "frames": 60,
+        "events": 1,
+        "messages": 12,
+        "queue_s": 2.756,
+        "processing_s": 2.50771
+      },
+      {
+        "created": "2026-12-30T12:08:00.698565+00:00",
+        "started": "2026-12-30T12:08:03.425216+00:00",
+        "finished": "2026-12-30T12:08:06.075813+00:00",
+        "latency_s": 5.421,
+        "frames": 60,
+        "events": 1,
+        "messages": 12,
+        "queue_s": 2.727,
+        "processing_s": 2.46409
+      },
+      {
+        "created": "2026-12-30T12:08:00.694238+00:00",
+        "started": "2026-12-30T12:08:00.849903+00:00",
+        "finished": "2026-12-30T12:08:03.273384+00:00",
+        "latency_s": 2.62,
+        "frames": 60,
+        "events": 1,
+        "messages": 12,
+        "queue_s": 0.156,
+        "processing_s": 2.33829
+      },
+      {
+        "created": "2026-12-30T12:08:00.689757+00:00",
+        "started": "2026-12-30T12:08:00.846837+00:00",
+        "finished": "2026-12-30T12:08:03.408701+00:00",
+        "latency_s": 2.752,
+        "frames": 60,
+        "events": 1,
+        "messages": 12,
+        "queue_s": 0.157,
+        "processing_s": 2.46854
+      }
+    ]
+  },
+  {
+    "clients": 8,
+    "accounts": 8,
+    "clip": "short.mp4",
+    "bytes": 256003,
+    "width": 480,
+    "height": 270,
+    "seconds": 4.0,
+    "max_active": 2,
+    "wall_s": 11.011,
+    "frames_per_s": 43.592,
+    "p50_s": 6.043,
+    "p95_s": 10.739,
+    "jobs": [
+      {
+        "created": "2026-12-30T12:08:06.322643+00:00",
+        "started": "2026-12-30T12:08:14.270741+00:00",
+        "finished": "2026-12-30T12:08:17.157967+00:00",
+        "latency_s": 10.918,
+        "frames": 60,
+        "events": 1,
+        "messages": 12,
+        "queue_s": 7.948,
+        "processing_s": 2.76133
+      },
+      {
+        "created": "2026-12-30T12:08:06.308134+00:00",
+        "started": "2026-12-30T12:08:13.736225+00:00",
+        "finished": "2026-12-30T12:08:16.647308+00:00",
+        "latency_s": 10.408,
+        "frames": 60,
+        "events": 1,
+        "messages": 12,
+        "queue_s": 7.428,
+        "processing_s": 2.75893
+      },
+      {
+        "created": "2026-12-30T12:08:06.344644+00:00",
+        "started": "2026-12-30T12:08:11.117145+00:00",
+        "finished": "2026-12-30T12:08:14.082553+00:00",
+        "latency_s": 7.845,
+        "frames": 60,
+        "events": 1,
+        "messages": 12,
+        "queue_s": 4.773,
+        "processing_s": 2.81746
+      },
+      {
+        "created": "2026-12-30T12:08:06.308319+00:00",
+        "started": "2026-12-30T12:08:10.857897+00:00",
+        "finished": "2026-12-30T12:08:13.666378+00:00",
+        "latency_s": 7.43,
+        "frames": 60,
+        "events": 1,
+        "messages": 12,
+        "queue_s": 4.55,
+        "processing_s": 2.64105
+      },
+      {
+        "created": "2026-12-30T12:08:06.314053+00:00",
+        "started": "2026-12-30T12:08:08.802686+00:00",
+        "finished": "2026-12-30T12:08:10.897374+00:00",
+        "latency_s": 4.657,
+        "frames": 60,
+        "events": 1,
+        "messages": 12,
+        "queue_s": 2.489,
+        "processing_s": 2.00923
+      },
+      {
+        "created": "2026-12-30T12:08:06.351106+00:00",
+        "started": "2026-12-30T12:08:06.502916+00:00",
+        "finished": "2026-12-30T12:08:08.678548+00:00",
+        "latency_s": 2.435,
+        "frames": 60,
+        "events": 1,
+        "messages": 12,
+        "queue_s": 0.152,
+        "processing_s": 2.10283
+      },
+      {
+        "created": "2026-12-30T12:08:06.339975+00:00",
+        "started": "2026-12-30T12:08:08.800559+00:00",
+        "finished": "2026-12-30T12:08:10.812739+00:00",
+        "latency_s": 4.569,
+        "frames": 60,
+        "events": 1,
+        "messages": 12,
+        "queue_s": 2.461,
+        "processing_s": 1.94059
+      },
+      {
+        "created": "2026-12-30T12:08:06.331107+00:00",
+        "started": "2026-12-30T12:08:06.501356+00:00",
+        "finished": "2026-12-30T12:08:08.576703+00:00",
+        "latency_s": 2.333,
+        "frames": 60,
+        "events": 1,
+        "messages": 12,
+        "queue_s": 0.17,
+        "processing_s": 2.00342
+      }
+    ]
+  }
+]

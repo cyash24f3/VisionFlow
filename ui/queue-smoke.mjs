@@ -1,5 +1,6 @@
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 
 const url = process.env.QUEUE_URL;
 assert(url, "Set QUEUE_URL to a disposable queue instance");
@@ -54,9 +55,47 @@ try {
   assert.equal((await status(first)).status, "complete");
   assert.equal(await page.locator(".events button").count(), 2);
   assert(frames >= 2);
+  // A valid MP4 free box pushes the sample over the 4 MiB chunk boundary.
+  const sample = await readFile(
+    new URL("../samples/ljubljana.mp4", import.meta.url),
+  );
+  const padding = Buffer.alloc(3 * 1024 ** 2);
+  padding.writeUInt32BE(padding.length);
+  padding.write("free", 4);
+  const file = {
+    name: "resume.mp4",
+    mimeType: "video/mp4",
+    buffer: Buffer.concat([sample, padding]),
+  };
+  const select = async () =>
+    page
+      .locator('input[type=file][aria-label="Upload a clip"]')
+      .setInputFiles(file);
+  await select();
+  const interrupted = page.waitForEvent("requestfailed", (req) =>
+    req.url().endsWith("/parts?offset=4194304"),
+  );
+  await page.route("**/parts?offset=4194304", (route) => route.abort(), {
+    times: 1,
+  });
+  const begin = page.waitForResponse((r) => r.url().endsWith("/api/uploads"));
+  await button("Analyze video").click();
+  const partial = await (await begin).json();
+  ids.push(partial.id);
+  await interrupted;
+  await page.reload();
+  await page.getByText("Queue online").waitFor();
+  await select();
+  const resume = page.waitForResponse((r) => r.url().endsWith("/api/uploads"));
+  await button("Analyze video").click();
+  const resumed = await (await resume).json();
+  assert.equal(resumed.id, partial.id);
+  assert.equal(resumed.offset, 4194304);
+  await page.locator(".events button").first().waitFor({ timeout: 180000 });
+  assert.equal((await status(partial.id)).status, "complete");
   assert.deepEqual(errors, []);
   console.log(
-    "Background processing, cancellation, history, WebSocket updates and playback passed.",
+    "Background processing, cancellation, history, WebSocket updates, playback and upload resumption passed.",
   );
 } finally {
   for (const id of ids)

@@ -52,7 +52,7 @@ def tracker(name):
     from ultralytics.utils.checks import check_yaml
 
     if name.startswith("VisionFlow"):
-        return Tracker()
+        return Tracker(motion=False)
     args = IterableSimpleNamespace(**YAML.load(check_yaml(name.lower().replace("-", "") + ".yaml")))
     return (BYTETracker if name == "ByteTrack" else BOTSORT)(args)
 

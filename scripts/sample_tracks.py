@@ -19,7 +19,7 @@ def generate():
     config = Config()
     assert all(metrics["config"][k] == v for k, v in config.model_dump().items())
     detect = Detector()
-    tracker = Tracker()
+    tracker = Tracker(motion=False)
     frames, events, strip, compact, crops = [], [], [], [], {}
     capture = cv2.VideoCapture(str(clip))
     try:

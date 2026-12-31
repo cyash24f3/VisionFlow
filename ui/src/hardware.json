@@ -1,0 +1,174 @@
+{
+  "platform": "macOS-27.0.1-arm64-arm-64bit",
+  "machine": "arm64",
+  "python": "3.12.13",
+  "cuda_available": false,
+  "mps_available": true,
+  "versions": {
+    "torch": "2.16.0",
+    "onnxruntime": "1.32.0",
+    "ultralytics": "8.4.254"
+  },
+  "frames_sha256": "5f5a11b81413f08ee5e017420dc5b73f50bd3fd8daf1067aab675a62707622eb",
+  "frames": 30,
+  "repeats": 3,
+  "graph_sha256": "15aa34835077785a9186f82f7cd943c776e6141b5c0191a0a2983f2da6fde86e",
+  "int8_sha256": "d792374bba913aae486b0474af96c9d8b3714812f4e71963c2b1d9f7ac2f3e97",
+  "note": "Interleaved forward-pass timing excluding decode, letterbox resize and NMS. NVIDIA CUDA/TensorRT was not measured on this Apple Silicon host.",
+  "rows": [
+    {
+      "id": "ort_cpu_1t_fp32_416",
+      "runtime": "ONNX Runtime CPU (1 thread)",
+      "device": "CPU",
+      "precision": "FP32",
+      "size": 416,
+      "calls": 90,
+      "p50_ms": 32.926,
+      "p95_ms": 37.258,
+      "fps": 30.4
+    },
+    {
+      "id": "ort_cpu_1t_fp32_640",
+      "runtime": "ONNX Runtime CPU (1 thread)",
+      "device": "CPU",
+      "precision": "FP32",
+      "size": 640,
+      "calls": 90,
+      "p50_ms": 77.003,
+      "p95_ms": 105.296,
+      "fps": 13.0
+    },
+    {
+      "id": "ort_cpu_mt_fp32_416",
+      "runtime": "ONNX Runtime CPU (multi-thread)",
+      "device": "CPU",
+      "precision": "FP32",
+      "size": 416,
+      "calls": 90,
+      "p50_ms": 20.477,
+      "p95_ms": 35.353,
+      "fps": 48.8
+    },
+    {
+      "id": "ort_cpu_mt_fp32_640",
+      "runtime": "ONNX Runtime CPU (multi-thread)",
+      "device": "CPU",
+      "precision": "FP32",
+      "size": 640,
+      "calls": 90,
+      "p50_ms": 58.32,
+      "p95_ms": 73.015,
+      "fps": 17.1
+    },
+    {
+      "id": "ort_cpu_1t_int8_416",
+      "runtime": "ONNX Runtime CPU (1 thread)",
+      "device": "CPU",
+      "precision": "INT8",
+      "size": 416,
+      "calls": 90,
+      "p50_ms": 61.143,
+      "p95_ms": 67.425,
+      "fps": 16.4
+    },
+    {
+      "id": "ort_cpu_mt_int8_416",
+      "runtime": "ONNX Runtime CPU (multi-thread)",
+      "device": "CPU",
+      "precision": "INT8",
+      "size": 416,
+      "calls": 90,
+      "p50_ms": 20.961,
+      "p95_ms": 45.063,
+      "fps": 47.7
+    },
+    {
+      "id": "ort_coreml_fp32_416",
+      "runtime": "ONNX Runtime CoreML",
+      "device": "Apple GPU / ANE",
+      "precision": "FP32",
+      "size": 416,
+      "calls": 90,
+      "p50_ms": 82.241,
+      "p95_ms": 98.279,
+      "fps": 12.2
+    },
+    {
+      "id": "ort_coreml_fp32_640",
+      "runtime": "ONNX Runtime CoreML",
+      "device": "Apple GPU / ANE",
+      "precision": "FP32",
+      "size": 640,
+      "calls": 90,
+      "p50_ms": 140.191,
+      "p95_ms": 168.924,
+      "fps": 7.1
+    },
+    {
+      "id": "torch_cpu_fp32_416",
+      "runtime": "PyTorch CPU",
+      "device": "CPU",
+      "precision": "FP32",
+      "size": 416,
+      "calls": 90,
+      "p50_ms": 87.987,
+      "p95_ms": 109.345,
+      "fps": 11.4
+    },
+    {
+      "id": "torch_cpu_fp32_640",
+      "runtime": "PyTorch CPU",
+      "device": "CPU",
+      "precision": "FP32",
+      "size": 640,
+      "calls": 90,
+      "p50_ms": 139.277,
+      "p95_ms": 174.279,
+      "fps": 7.2
+    },
+    {
+      "id": "torch_mps_fp32_416",
+      "runtime": "PyTorch MPS (Apple GPU)",
+      "device": "Apple MPS GPU",
+      "precision": "FP32",
+      "size": 416,
+      "calls": 90,
+      "p50_ms": 20.12,
+      "p95_ms": 36.868,
+      "fps": 49.7
+    },
+    {
+      "id": "torch_mps_fp16_416",
+      "runtime": "PyTorch MPS (Apple GPU)",
+      "device": "Apple MPS GPU",
+      "precision": "FP16",
+      "size": 416,
+      "calls": 90,
+      "p50_ms": 19.859,
+      "p95_ms": 31.825,
+      "fps": 50.4
+    },
+    {
+      "id": "torch_mps_fp32_640",
+      "runtime": "PyTorch MPS (Apple GPU)",
+      "device": "Apple MPS GPU",
+      "precision": "FP32",
+      "size": 640,
+      "calls": 90,
+      "p50_ms": 24.129,
+      "p95_ms": 38.89,
+      "fps": 41.4
+    },
+    {
+      "id": "torch_mps_fp16_640",
+      "runtime": "PyTorch MPS (Apple GPU)",
+      "device": "Apple MPS GPU",
+      "precision": "FP16",
+      "size": 640,
+      "calls": 90,
+      "p50_ms": 21.41,
+      "p95_ms": 37.556,
+      "fps": 46.7
+    }
+  ]
+}

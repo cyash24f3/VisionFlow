@@ -16,7 +16,16 @@ from .tracking import Tracker
 def process(path: Path, directory: Path, config: Config, detect, progress=lambda *_: None):
     source = video.probe(path)
     directory.mkdir(parents=True, exist_ok=True)
-    tracker = Tracker(track_iou=config.track_iou, max_missing=config.max_missing)
+    low_conf = min(0.05, config.confidence) if config.two_stage else None
+    detect_config = (
+        config.model_copy(update={"confidence": low_conf}) if low_conf is not None else config
+    )
+    tracker = Tracker(
+        track_iou=config.track_iou,
+        max_missing=config.max_missing,
+        high_conf=config.confidence if config.two_stage else None,
+        low_conf=low_conf,
+    )
     events = []
     line = round(source.width * config.line)
     intermediate = directory / "frames.avi"
@@ -59,7 +68,7 @@ def process(path: Path, directory: Path, config: Config, detect, progress=lambda
             ):
                 raise video.InvalidVideo("Video changed size or exceeded duration limits.")
             before = clock()
-            detections = detect(frame, config)
+            detections = detect(frame, detect_config)
             latency.append((clock() - before) * 1000)
             if getattr(detect, "inference_ms", None) is not None:
                 inference.append(detect.inference_ms)

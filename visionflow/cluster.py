@@ -11,10 +11,12 @@ from botocore.exceptions import ClientError
 from fastapi import HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import JSONResponse, StreamingResponse
 from redis.asyncio import Redis
+from starlette.concurrency import run_in_threadpool
 
-from .access import Accounts
+from .access import COOKIE, SESSION_SECONDS, Accounts, session_key
 from .api import create_app
-from .queue import ACTIVE, URL, Jobs, Superseded
+from .queue import ACTIVE, URL, Capacity, Jobs, Superseded
+from .uploads import install_uploads
 
 
 class Cluster(Jobs):
@@ -57,7 +59,13 @@ class Cluster(Jobs):
         return row
 
     def install(self, app):
-        accounts = Accounts(os.environ["VISIONFLOW_QUEUE_USERS"])
+        install_uploads(app, self)
+        accounts = Accounts(os.getenv("VISIONFLOW_QUEUE_USERS") or "{}", self.db)
+
+        async def identify(connection):
+            return await run_in_threadpool(
+                accounts.identify, connection.headers, connection.cookies.get(COOKIE)
+            )
 
         def same_origin(connection):
             origin = connection.headers.get("origin")
@@ -68,7 +76,7 @@ class Cluster(Jobs):
         async def authenticate(request: Request, call_next):
             if request.url.path == "/health":
                 return await call_next(request)
-            user = accounts.identify(request.headers)
+            user = await identify(request)
             if not user:
                 return JSONResponse(
                     {"detail": "Sign in to VisionFlow."},
@@ -87,6 +95,36 @@ class Cluster(Jobs):
             response.headers["X-Frame-Options"] = "DENY"
             return response
 
+        @app.post("/api/session")
+        def login(request: Request):
+            token = accounts.login(request.headers)
+            if not token:
+                raise HTTPException(401, "Use account credentials.")
+            response = JSONResponse({"token": token, "expires_in": SESSION_SECONDS})
+            response.set_cookie(
+                COOKIE,
+                token,
+                max_age=SESSION_SECONDS,
+                secure=True,
+                httponly=True,
+                samesite="strict",
+            )
+            return response
+
+        @app.delete("/api/session")
+        def logout(request: Request):
+            auth = request.headers.get("authorization", "")
+            token = auth[7:] if auth.lower().startswith("bearer ") else request.cookies.get(COOKIE)
+            if token:
+                self.db.delete(session_key(token))
+            response = JSONResponse({"signed_out": True})
+            response.delete_cookie(COOKIE, secure=True, httponly=True, samesite="strict")
+            return response
+
+        @app.exception_handler(Capacity)
+        async def full(request, exc):
+            return JSONResponse({"detail": str(exc)}, 429, headers={"Retry-After": "15"})
+
         @app.exception_handler(Superseded)
         async def conflict(request, exc):
             return JSONResponse({"detail": "Run state changed. Refresh history."}, 409)
@@ -103,7 +141,7 @@ class Cluster(Jobs):
 
         @app.websocket("/api/runs/{key}/progress")
         async def progress(socket: WebSocket, key: str):
-            user = accounts.identify(socket.headers)
+            user = await identify(socket)
             if not user or not same_origin(socket):
                 await socket.close(code=1008)
                 return
@@ -117,7 +155,11 @@ class Cluster(Jobs):
                 try:
                     while True:
                         raw = await db.get(topic)
-                        if not raw or json.loads(raw).get("owner") != user:
+                        if (
+                            not raw
+                            or json.loads(raw).get("owner") != user
+                            or await identify(socket) != user
+                        ):
                             await socket.close(code=1008)
                             return
                         await socket.send_text(raw)

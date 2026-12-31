@@ -6,7 +6,13 @@ import study from "./thresholds.json";
 import ucsd from "./ucsd.json";
 import report from "./mot17.json";
 import timing from "./inference.json";
+import hardware from "./hardware.json";
+import identity from "./identity.json";
+import finetune from "./finetune.json";
 import batches from "./load.json";
+import shorter from "./load-short.json";
+import replay from "./queue-replay.json";
+import { QueueReplay } from "./QueueReplay";
 import "./benchmarks.css";
 
 const pct = (value: number | null) =>
@@ -14,7 +20,18 @@ const pct = (value: number | null) =>
 const baseline = report.runs[0];
 const models = report.runs.filter((run) => run.light === 1);
 const dark = report.runs.find((run) => run.light < 1)!;
-const resultsUrl = jsonLink({ mot17: report, study, ucsd, timing, batches });
+const resultsUrl = jsonLink({
+  mot17: report,
+  study,
+  ucsd,
+  identity,
+  finetune,
+  timing,
+  hardware,
+  batches,
+  shorter,
+  replay,
+});
 function latency(model: string, size: number) {
   return (
     timing
@@ -28,8 +45,10 @@ function median(values: number[]) {
   return (sorted[i] + sorted[sorted.length - 1 - i]) / 2;
 }
 function Workers() {
+  const [short, setShort] = useState(false);
+  const runs = short ? shorter : batches;
   const rows = [1, 2, 4, 8].map((count) => {
-    const data = batches.filter((row) => row.clients === count);
+    const data = runs.filter((row) => row.clients === count);
     return {
       count,
       fps: median(data.map((row) => row.frames_per_s)),
@@ -40,9 +59,18 @@ function Workers() {
   const peak = Math.max(...rows.map((row) => row.fps));
   return (
     <>
+      <QueueReplay />
+      <div role="group" className="queue-variants" aria-label="Benchmark clip">
+        <button aria-pressed={!short} onClick={() => setShort(false)}>
+          960 × 540 · 10 s
+        </button>
+        <button aria-pressed={short} onClick={() => setShort(true)}>
+          480 × 270 · 4 s
+        </button>
+      </div>
       <p>
-        Two Celery workers shared a Redis queue and Garage object storage. Each
-        submission processed the full 150-frame Ljubljana clip.
+        Each client used a separate account. Two Celery workers shared Redis and
+        Garage storage.
       </p>
       <div className="throughput">
         <h3>
@@ -79,16 +107,16 @@ function Workers() {
         </tbody>
       </table>
       <p>
-        These measurements predate queue authentication. Median of three batches
-        per load. Queue wait pools individual jobs. End-to-end latency includes
-        upload, queueing, processing and the completion message. All jobs passed
-        crossing and video range checks.
+        Median of three batches per load. Queue wait pools individual jobs.
+        End-to-end latency includes upload, queueing, processing and the
+        completion message. All jobs passed input hash, frame count and video
+        range checks.
       </p>
     </>
   );
 }
 const methods =
-  "https://github.com/cyash24f3/VisionFlow/blob/feat/mot-evaluation/docs/mot17.md";
+  "https://github.com/cyash24f3/VisionFlow/blob/main/docs/mot17.md";
 const title = (model: string) =>
   model.startsWith("yolov8s") ? "YOLOv8s" : "YOLOv8n";
 const precision = (model: string) =>
@@ -213,6 +241,34 @@ function Detectors() {
         inference uses a separate rotating test. The CPU ran FP16 convolutions
         in FP32 and used quantized convolutions for INT8.
       </p>
+      <h3>CPU, Apple GPU (MPS / CoreML) &amp; INT8 inference</h3>
+      <div className="bench-scroll">
+        <table aria-label="Hardware inference comparison">
+          <thead>
+            <tr>
+              <th>Runtime</th>
+              <th>Precision</th>
+              <th>Input</th>
+              <th>p50</th>
+              <th>p95</th>
+              <th>FPS</th>
+            </tr>
+          </thead>
+          <tbody>
+            {hardware.rows.map((row) => (
+              <tr key={row.id}>
+                <th scope="row">{row.runtime}</th>
+                <td>{row.precision}</td>
+                <td>{row.size} px</td>
+                <td>{row.p50_ms.toFixed(1)} ms</td>
+                <td>{row.p95_ms.toFixed(1)} ms</td>
+                <td>{row.fps.toFixed(1)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p>{hardware.note}</p>
     </>
   );
 }
@@ -298,6 +354,43 @@ function Trackers() {
       <p>
         Reference events come from annotated tracks crossing the centre line
         with a ±6 px band. A matching total can hide missed and extra events.
+      </p>
+      <h3>Held-out identity ablation (MOT17 05, 10, 11, 13)</h3>
+      <div className="bench-scroll">
+        <table aria-label="Held-out tracker ablation">
+          <thead>
+            <tr>
+              <th>Tracker variant</th>
+              <th>Precision</th>
+              <th>Det F1</th>
+              <th>IDF1</th>
+              <th>Event F1</th>
+              <th>Extra</th>
+            </tr>
+          </thead>
+          <tbody>
+            {identity.results.map((row) => (
+              <tr key={row.name}>
+                <th scope="row">{row.name}</th>
+                <td>{pct(row.precision)}</td>
+                <td>{pct(row.f1)}</td>
+                <td>
+                  <Meter value={row.idf1} />
+                </td>
+                <td>{pct(row.event_f1)}</td>
+                <td>{row.crossings - row.matched}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p>
+        Paired ablation on 3,141 unseen frames using identical stock YOLOv8n
+        detections. Kalman + two-stage ByteTrack raises pedestrian IDF1 from{" "}
+        {pct(identity.results[3].idf1)} to {pct(identity.results[5].idf1)} while
+        cutting extra crossings from{" "}
+        {identity.results[3].crossings - identity.results[3].matched} to{" "}
+        {identity.results[5].crossings - identity.results[5].matched}.
       </p>
     </>
   );
@@ -389,6 +482,52 @@ function Holdout() {
           second.
         </p>
       </div>
+      <h3>Fine-tuned pedestrian YOLOv8n (sequence-disjoint)</h3>
+      <div className="bench-scroll">
+        <table aria-label="Fine-tuned detector comparison">
+          <thead>
+            <tr>
+              <th>Detector · Tracker (640 px)</th>
+              <th>Precision</th>
+              <th>Det F1</th>
+              <th>IDF1</th>
+              <th>Crowd R</th>
+              <th>Event F1</th>
+            </tr>
+          </thead>
+          <tbody>
+            {[
+              ["Stock COCO · Greedy preset", finetune.holdout.base.preset_greedy],
+              ["Stock COCO · Kalman + 2-Stage", finetune.holdout.base.kalman_two_stage],
+              ["Fine-tuned · Kalman + 2-Stage", finetune.holdout.tuned.kalman_two_stage],
+              [
+                "Fine-tuned · Kalman high-recall",
+                finetune.holdout.tuned.kalman_high_recall,
+              ],
+            ].map(([label, row]) => (
+              <tr key={label as string}>
+                <th scope="row">{label as string}</th>
+                <td>{pct((row as typeof finetune.holdout.base.preset_greedy).precision)}</td>
+                <td>{pct((row as typeof finetune.holdout.base.preset_greedy).f1)}</td>
+                <td>
+                  <Meter value={(row as typeof finetune.holdout.base.preset_greedy).idf1} />
+                </td>
+                <td>
+                  {pct((row as typeof finetune.holdout.base.preset_greedy).crowded_recall)}
+                </td>
+                <td>{pct((row as typeof finetune.holdout.base.preset_greedy).event_f1)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p>
+        Backbone-frozen YOLOv8n fine-tuned on MOT17 sequences 02 and 04,
+        calibrated on sequence 09, and scored on unseen sequences 05, 10, 11 and
+        13. Fine-tuning improves calibrated IDF1 and high-recall crowd crossing
+        F1, while stock COCO stays the general-purpose default across moving
+        viewpoints.
+      </p>
     </>
   );
 }
@@ -412,7 +551,12 @@ export function Benchmarks({ pause }: { pause: () => void }) {
         <span>Benchmarks</span>
       </button>
       {createPortal(
-        <dialog ref={ref} className="bench" aria-labelledby="bench-title">
+        <dialog
+          ref={ref}
+          onClose={() => setSection("Holdout")}
+          className="bench"
+          aria-labelledby="bench-title"
+        >
           <div className="panel-title">
             <ChartColumn />
             <h2 id="bench-title">Benchmarks</h2>
@@ -447,8 +591,11 @@ export function Benchmarks({ pause }: { pause: () => void }) {
                     </>
                   ) : load ? (
                     <>
-                      {batches.reduce((n, b) => n + b.jobs.length, 0)} jobs · 2
-                      workers · 3 rounds
+                      {[...batches, ...shorter].reduce(
+                        (n, b) => n + b.jobs.length,
+                        0,
+                      )}{" "}
+                      jobs · 2 workers · 2 clips · 3 rounds
                     </>
                   ) : (
                     <>

@@ -5,12 +5,20 @@ import annotated from "./sample/annotated.mp4?url";
 import { Studio } from "./Studio";
 import { active, monitor } from "./jobs";
 import { Annotation } from "./Annotation";
-import { api, createRun, defaults, type Item, type Config } from "./types";
+import {
+  api,
+  createRun,
+  resumeUpload,
+  defaults,
+  type Item,
+  type Config,
+} from "./types";
 import { sampleReview, type Review } from "./analysis";
 import type { Stage } from "./engine";
 
 const server = import.meta.env.MODE === "server";
 function App() {
+  const [capacity, setCapacity] = useState("");
   const [queue, setQueue] = useState(false);
   const [watching, setWatching] = useState("");
   const watch = useRef<AbortController | null>(null);
@@ -36,10 +44,29 @@ function App() {
   const [name, setName] = useState("");
   useEffect(() => {
     const check = () =>
-      api("/health")
+      (server
+        ? api("/health")
+        : fetch("/health").then(async (response) => {
+            const info = await response.json();
+            if (!response.ok && !info.queue) throw Error();
+            return info;
+          })
+      )
         .then((info) => {
           setQueue(!!info.queue);
-          setHealth(info.queue ? "Queue online" : "System online");
+          setHealth(
+            info.queue
+              ? info.ready
+                ? "Queue online"
+                : "Queue offline"
+              : "System online",
+          );
+          if (info.queue)
+            setCapacity(
+              info.workers === undefined
+                ? "Queue unavailable"
+                : `${info.workers} workers · ${info.active}/${info.capacity} active · ${info.heartbeat_s[0] ?? "—"} s since heartbeat`,
+            );
         })
         .catch(() => setHealth("Offline"));
     check();
@@ -106,13 +133,15 @@ function App() {
           const finishing = total > 0 && done >= total;
           setProgress({
             title:
-              status === "queued"
-                ? "Waiting for a worker"
-                : status === "retrying"
-                  ? "Retrying analysis"
-                  : finishing
-                    ? "Encoding video"
-                    : "Analyzing video",
+              status === "pending"
+                ? "Confirming upload"
+                : status === "queued"
+                  ? "Waiting for a worker"
+                  : status === "retrying"
+                    ? "Retrying analysis"
+                    : finishing
+                      ? "Encoding video"
+                      : "Analyzing video",
             detail:
               done +
               " / " +
@@ -184,7 +213,16 @@ function App() {
               body: JSON.stringify(config),
             })
           ).id
-        : await createRun(file, config);
+        : queue && file && file.size > 4 * 1024 ** 2 && window.crypto.subtle
+          ? await resumeUpload(file, config, (offset) =>
+              setProgress({
+                title: "Uploading video",
+                detail:
+                  Math.round((offset * 100) / file.size) +
+                  "% · Reopen the same file and settings to resume",
+              }),
+            )
+          : await createRun(file, config);
       await inspect(id);
     } catch (e) {
       fail(e);
@@ -211,6 +249,16 @@ function App() {
       fail(e);
     }
   }
+  useEffect(() => {
+    if (!queue) return;
+    const timer = setInterval(() => {
+      if (dialog.current?.open)
+        api("/api/runs")
+          .then(setHistory)
+          .catch(() => setError("History unavailable."));
+    }, 2000);
+    return () => clearInterval(timer);
+  }, [queue]);
   const storage = server
     ? durable === undefined
       ? "Checking run storage…"
@@ -218,7 +266,7 @@ function App() {
         ? "Private runs · Saved for 24 hours"
         : "Private runs · Up to 30 minutes · May reset on sleep"
     : queue
-      ? "Private runs · Redis + S3"
+      ? capacity
       : "Up to 30 seconds · 50 MiB · 1080p";
   return (
     <>
@@ -306,6 +354,7 @@ function App() {
         {history.map((row) => (
           <div className="row" key={row.id}>
             <button
+              disabled={row.status === "uploading"}
               onClick={() => {
                 setFile(undefined);
                 inspect(row.id, true);
@@ -321,7 +370,9 @@ function App() {
               <small>
                 {row.status}
                 {queue && active(row.status)
-                  ? " · " + row.done + "/" + row.total
+                  ? row.status === "uploading"
+                    ? " · Reopen original file to resume"
+                    : " · " + row.done + "/" + row.total
                   : ""}
               </small>
               <ChevronRight />

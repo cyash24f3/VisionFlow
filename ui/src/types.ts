@@ -14,6 +14,7 @@ export const defaults = {
   size: 416,
   band: 6,
   classes,
+  two_stage: false,
 };
 export type Config = typeof defaults;
 export type Crossing = {
@@ -98,4 +99,40 @@ export async function createRun(file: File | undefined, config: Config) {
   body.append("file", clip, file?.name || "ljubljana.mp4");
   body.append("settings", JSON.stringify(config));
   return (await api("/api/runs", { method: "POST", body })).id as string;
+}
+
+export async function resumeUpload(
+  file: File,
+  settings: Config,
+  report: (offset: number) => void,
+) {
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    await file.arrayBuffer(),
+  );
+  const sha256 = Array.from(new Uint8Array(digest), (n) =>
+    n.toString(16).padStart(2, "0"),
+  ).join("");
+  const { id, chunk, offset } = await api("/api/uploads", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      name: file.name.slice(0, 100),
+      size: file.size,
+      sha256,
+      settings,
+    }),
+  });
+  const base = "/api/uploads/" + id;
+  for (let cursor = offset; cursor < file.size;) {
+    report(cursor);
+    const part = await api(base + "/parts?offset=" + cursor, {
+      method: "POST",
+      headers: { "Content-Type": "application/octet-stream" },
+      body: file.slice(cursor, cursor + chunk),
+    });
+    cursor = part.offset;
+  }
+  report(file.size);
+  return (await api(base + "/finish", { method: "POST" })).id as string;
 }
